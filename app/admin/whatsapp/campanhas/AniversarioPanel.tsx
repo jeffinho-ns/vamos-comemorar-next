@@ -83,7 +83,7 @@ export function AniversarioPanel({ apiUrl, authHeaders, onPrepared }: Props) {
   const [messageTemplate, setMessageTemplate] = useState(
     "Oi! Vi que seu aniversário é neste mês e preparei uma mesa especial pra você celebrar com a gente. Quer que eu te ajude a reservar?",
   );
-  const [busy, setBusy] = useState<"sync" | "preview" | "prepare" | null>(null);
+  const [busy, setBusy] = useState<"sync" | "syncReservas" | "preview" | "prepare" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
@@ -110,6 +110,28 @@ export function AniversarioPanel({ apiUrl, authHeaders, onPrepared }: Props) {
       setBusy(null);
     }
   }, [apiUrl, authHeaders]);
+
+  const syncReservas = useCallback(async () => {
+    setBusy("syncReservas");
+    setError(null);
+    setInfo(null);
+    try {
+      const res = await fetch(`${apiUrl}/api/admin/whatsapp/birthday/sync-reservas`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ establishment_id: 1, month }),
+      });
+      const data = (await res.json().catch(() => null)) as SyncResponse | null;
+      if (!res.ok) throw new Error(readApiError(data, res.status));
+      setInfo(
+        `Sync reservas (${MES_NOMES[month] || month}): ${data?.imported ?? 0} novos, ${data?.updated ?? 0} atualizados, ${data?.skipped ?? 0} ignorados (${data?.totalMapped ?? 0} no mês).`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha no sync de reservas");
+    } finally {
+      setBusy(null);
+    }
+  }, [apiUrl, authHeaders, month]);
 
   const loadPreview = useCallback(async () => {
     setBusy("preview");
@@ -181,8 +203,9 @@ export function AniversarioPanel({ apiUrl, authHeaders, onPrepared }: Props) {
       <div className="mb-3">
         <h3 className="text-sm font-semibold text-gray-900">Aniversariantes — Seu Justino</h3>
         <p className="mt-1 text-xs text-gray-600">
-          Sync da Zig → CRM, prévia do mês e preparação do lote. O disparo continua manual no batch
-          (template Meta). Wame/atendimento não é alterado aqui.
+          Use <b>Sync reservas</b> para puxar aniversariantes do mês selecionado (banco Agilizai).
+          Sync Zig fica para depois. Prévia/lote usam o CRM; opt-in não é forçado no sync.
+          Disparo continua manual no batch. Wame não é alterado.
         </p>
       </div>
 
@@ -217,9 +240,20 @@ export function AniversarioPanel({ apiUrl, authHeaders, onPrepared }: Props) {
             type="button"
             disabled={busy !== null}
             onClick={() => void syncZig()}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 disabled:opacity-50"
+            title="Depende do Apps Script getZigClientes (para depois)"
+          >
+            {busy === "sync" ? "Sincronizando…" : "Sync Zig"}
+          </button>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void syncReservas()}
             className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
-            {busy === "sync" ? "Sincronizando…" : "1. Sync Zig"}
+            {busy === "syncReservas"
+              ? "Sincronizando…"
+              : `1. Sync reservas (${MES_NOMES[month] || month})`}
           </button>
           <button
             type="button"
