@@ -46,6 +46,7 @@ import {
   formatReadableContactName,
   getEstablishmentDotClass,
 } from "./InboxConversationRow";
+import { AniversarioPanel } from "./campanhas/AniversarioPanel";
 import "./atendimento.css";
 
 const API_URL = getApiUrl();
@@ -4359,6 +4360,16 @@ function AdminWhatsappPageContent() {
             Título + imagem + texto. Modo automático: imagem livre na janela de 24h; template Meta
             fora dela (bases importadas e disparo em massa).
           </p>
+        </div>
+        <div className="p-4 border-b border-gray-100">
+          <AniversarioPanel
+            apiUrl={API_URL}
+            authHeaders={authHeaders}
+            onPrepared={({ campaignId }) => {
+              if (campaignId) setBatchCampaignId(campaignId);
+              void fetchCampaigns();
+            }}
+          />
         </div>
         <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4 border-b border-gray-100">
           <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
