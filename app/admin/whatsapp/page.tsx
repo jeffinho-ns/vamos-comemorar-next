@@ -566,15 +566,13 @@ function sortConversationsForInbox(rows: ConversationRow[]): ConversationRow[] {
   });
 }
 
-/** Dentro do mesmo dia: horário primeiro — a última mensagem fica no topo. */
+/** Dentro do mesmo dia: não lidas / novas primeiro, depois horário. */
 function sortConversationsWithinDay(rows: ConversationRow[]): ConversationRow[] {
   return [...rows].sort((a, b) => {
-    const ta = conversationSortTimestamp(a);
-    const tb = conversationSortTimestamp(b);
-    if (ta !== tb) return tb - ta;
     const pa = inboxRowSortPriority(resolveInboxRowVisual(a));
     const pb = inboxRowSortPriority(resolveInboxRowVisual(b));
-    return pa - pb;
+    if (pa !== pb) return pa - pb;
+    return conversationSortTimestamp(b) - conversationSortTimestamp(a);
   });
 }
 
@@ -585,77 +583,22 @@ function normalizeInboxSearchText(value: string | null | undefined): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-function waIdSearchDigits(waId: string | null | undefined): string {
-  return digitsOnly(String(waId || "").replace(/^ig:/i, ""));
-}
-
-function stripBrazilCountryCode(digits: string): string {
-  if (digits.startsWith("55") && digits.length >= 12) return digits.slice(2);
-  return digits;
-}
-
-/** Compara telefone com DDD, com ou sem 55, e pelos últimos dígitos. */
+/** Aceita 11943…, 5511943… e (11) 94350-1097 no mesmo fio. */
 function phoneMatchesInboxQuery(
   waId: string | null | undefined,
   digitsQuery: string,
 ): boolean {
   if (!digitsQuery) return false;
-  const phone = waIdSearchDigits(waId);
+  const phone = digitsOnly(String(waId || "").replace(/^ig:/i, ""));
   if (!phone) return false;
-  if (phone.includes(digitsQuery)) return true;
-  const phoneLocal = stripBrazilCountryCode(phone);
-  const queryLocal = stripBrazilCountryCode(digitsQuery);
-  if (phoneLocal.includes(queryLocal) || queryLocal.includes(phoneLocal)) {
-    return true;
-  }
-  if (queryLocal.length >= 8 && (phoneLocal.endsWith(queryLocal) || phone.endsWith(queryLocal))) {
-    return true;
-  }
-  return false;
-}
-
-function isMostlyDigitInboxQuery(query: string, digitsQuery: string): boolean {
-  const compact = query.trim().replace(/[\s()+.-]/g, "");
-  return digitsQuery.length >= 4 && compact.length > 0 && digitsQuery.length >= compact.length * 0.6;
-}
-
-/** null = não entra no resultado da busca. Quanto menor o score, mais no topo. */
-function inboxSearchScore(conversation: ConversationRow, query: string): number | null {
-  const nq = normalizeInboxSearchText(query);
-  const digitsQuery = digitsOnly(query);
-  if (isMostlyDigitInboxQuery(query, digitsQuery)) {
-    if (!phoneMatchesInboxQuery(conversation.wa_id, digitsQuery)) return null;
-    const phone = waIdSearchDigits(conversation.wa_id);
-    const phoneLocal = stripBrazilCountryCode(phone);
-    const queryLocal = stripBrazilCountryCode(digitsQuery);
-    if (
-      phone === digitsQuery ||
-      phone === `55${digitsQuery}` ||
-      phoneLocal === queryLocal ||
-      phone.endsWith(digitsQuery) ||
-      phoneLocal.endsWith(queryLocal)
-    ) {
-      return 0;
-    }
-    return 1;
-  }
-  if (normalizeInboxSearchText(conversation.contact_name).includes(nq)) return 2;
-  if (digitsQuery && phoneMatchesInboxQuery(conversation.wa_id, digitsQuery)) return 1;
-  if (normalizeInboxSearchText(conversation.last_body).includes(nq)) return 3;
-  if (isInstagramConversation(conversation) && nq.includes("instagram")) return 4;
-  return null;
-}
-
-function sortInboxSearchResults(
-  rows: ConversationRow[],
-  query: string,
-): ConversationRow[] {
-  return [...rows].sort((a, b) => {
-    const sa = inboxSearchScore(a, query) ?? 99;
-    const sb = inboxSearchScore(b, query) ?? 99;
-    if (sa !== sb) return sa - sb;
-    return conversationSortTimestamp(b) - conversationSortTimestamp(a);
-  });
+  if (phone.includes(digitsQuery) || digitsQuery.includes(phone)) return true;
+  const phoneLocal = phone.startsWith("55") && phone.length >= 12 ? phone.slice(2) : phone;
+  const queryLocal =
+    digitsQuery.startsWith("55") && digitsQuery.length >= 12
+      ? digitsQuery.slice(2)
+      : digitsQuery;
+  if (phoneLocal.includes(queryLocal) || queryLocal.includes(phoneLocal)) return true;
+  return queryLocal.length >= 8 && phoneLocal.endsWith(queryLocal);
 }
 
 const CONVERSATION_STATUS_LABELS: Record<ConversationRow["status"], string> = {
@@ -746,8 +689,7 @@ function buildInboxDayGroups(rows: ConversationRow[]): InboxDayGroup[] {
   const dayMap = new Map<string, ConversationRow[]>();
 
   for (const c of rows) {
-    let key = saoPauloDateKey(c.last_message_at || c.updated_at) || todayKey || "unknown";
-    if (todayKey && key !== "unknown" && key > todayKey) key = todayKey;
+    const key = saoPauloDateKey(c.last_message_at || c.updated_at) || todayKey || "unknown";
     const list = dayMap.get(key);
     if (list) list.push(c);
     else dayMap.set(key, [c]);
@@ -1024,10 +966,15 @@ function AdminWhatsappPageContent() {
     useState<InboxEstablishmentFilter>(
       isWhatsappHighlineOnlyUser ? highlineEstablishmentId : "all",
     );
-  const [inboxQueueFilter, setInboxQueueFilter] = useState<InboxQueueFilter>("today");
+  const [inboxQueueFilter, setInboxQueueFilter] = useState<InboxQueueFilter>("all");
   const [openInboxDays, setOpenInboxDays] = useState<Set<string>>(() => new Set());
   const inboxDayOpenInitialized = useRef(false);
   const inboxListScrollRef = useRef<HTMLDivElement>(null);
+  const applyInboxQueueFilter = useCallback((next: InboxQueueFilter) => {
+    setInboxSearch("");
+    setInboxQueueFilter(next);
+    inboxListScrollRef.current?.scrollTo({ top: 0 });
+  }, []);
   const toggleInboxDay = useCallback((key: string) => {
     setOpenInboxDays((prev) => {
       const next = new Set(prev);
@@ -2666,27 +2613,33 @@ function AdminWhatsappPageContent() {
     const query = inboxSearch.trim();
     const todayKey = saoPauloDateKey(new Date().toISOString());
     let rows = filteredInboxConversations;
-    // Na busca, ignora Novas/Humano/Hoje — senão as não lidas ficam grudadas e o número some.
-    if (!query) {
-      if (inboxQueueFilter === "attention") {
-        rows = rows.filter((c) => conversationNeedsAttention(c));
-      } else if (inboxQueueFilter === "today") {
-        rows = rows.filter(
-          (c) => saoPauloDateKey(c.last_message_at || c.updated_at) === todayKey,
-        );
-      } else if (inboxQueueFilter === "unread") {
-        rows = rows.filter(
-          (c) => Boolean(c.has_unread) || Boolean(c.never_opened_by_me),
-        );
-      } else if (inboxQueueFilter === "human") {
-        rows = rows.filter((c) => handoffActive(c.human_takeover_until));
-      } else if (inboxQueueFilter === "ai") {
-        rows = rows.filter((c) => !handoffActive(c.human_takeover_until));
-      }
-      return sortConversationsForInbox(rows);
+    if (inboxQueueFilter === "attention") {
+      rows = rows.filter((c) => conversationNeedsAttention(c));
+    } else if (inboxQueueFilter === "today") {
+      rows = rows.filter(
+        (c) => saoPauloDateKey(c.last_message_at || c.updated_at) === todayKey,
+      );
+    } else if (inboxQueueFilter === "unread") {
+      rows = rows.filter(
+        (c) => Boolean(c.has_unread) || Boolean(c.never_opened_by_me),
+      );
+    } else if (inboxQueueFilter === "human") {
+      rows = rows.filter((c) => handoffActive(c.human_takeover_until));
+    } else if (inboxQueueFilter === "ai") {
+      rows = rows.filter((c) => !handoffActive(c.human_takeover_until));
     }
-    rows = rows.filter((c) => inboxSearchScore(c, query) != null);
-    return sortInboxSearchResults(rows, query);
+    if (query) {
+      const nq = normalizeInboxSearchText(query);
+      const digitsQuery = digitsOnly(query);
+      rows = rows.filter((c) => {
+        if (normalizeInboxSearchText(c.contact_name).includes(nq)) return true;
+        if (normalizeInboxSearchText(c.last_body).includes(nq)) return true;
+        if (isInstagramConversation(c) && nq.includes("instagram")) return true;
+        if (digitsQuery && phoneMatchesInboxQuery(c.wa_id, digitsQuery)) return true;
+        return false;
+      });
+    }
+    return sortConversationsForInbox(rows);
   }, [filteredInboxConversations, inboxSearch, inboxQueueFilter]);
 
   const inboxAttentionStats = useMemo(() => {
@@ -3115,7 +3068,7 @@ function AdminWhatsappPageContent() {
           type="button"
           onClick={() => {
             setActiveTab("atendimento");
-            setInboxQueueFilter("attention");
+            applyInboxQueueFilter("attention");
           }}
           className={`rounded-xl border px-4 py-3 shadow-sm text-left transition-colors ${
             inboxAttentionStats.needsAttention > 0
@@ -3151,7 +3104,7 @@ function AdminWhatsappPageContent() {
           type="button"
           onClick={() => {
             setActiveTab("atendimento");
-            setInboxQueueFilter("human");
+            applyInboxQueueFilter("human");
           }}
           className={`rounded-xl border px-4 py-3 shadow-sm text-left transition-colors ${
             isWhatsappHighlineOnlyUser
@@ -3222,7 +3175,14 @@ function AdminWhatsappPageContent() {
               <input
                 type="text"
                 value={inboxSearch}
-                onChange={(e) => setInboxSearch(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setInboxSearch(next);
+                  // Busca olha todas as conversas da casa — evita ficar preso em Novas/Hoje.
+                  if (next.trim() && inboxQueueFilter !== "all") {
+                    setInboxQueueFilter("all");
+                  }
+                }}
                 placeholder="Buscar cliente, número ou mensagem..."
                 className="w-full rounded-lg border border-gray-200 bg-gray-50 py-1.5 pl-8 pr-8 text-sm text-gray-800 placeholder:text-gray-400 focus:border-amber-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-400"
               />
@@ -3242,7 +3202,7 @@ function AdminWhatsappPageContent() {
             <div className="wa-filtros wa-scroll">
               <button
                 type="button"
-                onClick={() => setInboxQueueFilter("all")}
+                onClick={() => applyInboxQueueFilter("all")}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                   inboxQueueFilter === "all"
                     ? "bg-sky-600 text-white shadow-sm"
@@ -3253,7 +3213,7 @@ function AdminWhatsappPageContent() {
               </button>
               <button
                 type="button"
-                onClick={() => setInboxQueueFilter("today")}
+                onClick={() => applyInboxQueueFilter("today")}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                   inboxQueueFilter === "today"
                     ? "bg-emerald-600 text-white shadow-sm"
@@ -3267,7 +3227,7 @@ function AdminWhatsappPageContent() {
               </button>
               <button
                 type="button"
-                onClick={() => setInboxQueueFilter("unread")}
+                onClick={() => applyInboxQueueFilter("unread")}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                   inboxQueueFilter === "unread"
                     ? "bg-sky-600 text-white shadow-sm"
@@ -3281,7 +3241,7 @@ function AdminWhatsappPageContent() {
               </button>
               <button
                 type="button"
-                onClick={() => setInboxQueueFilter("human")}
+                onClick={() => applyInboxQueueFilter("human")}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                   inboxQueueFilter === "human"
                     ? "bg-amber-600 text-white shadow-sm"
@@ -3296,7 +3256,7 @@ function AdminWhatsappPageContent() {
               </button>
               <button
                 type="button"
-                onClick={() => setInboxQueueFilter("ai")}
+                onClick={() => applyInboxQueueFilter("ai")}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                   inboxQueueFilter === "ai"
                     ? "bg-emerald-700 text-white shadow-sm"
@@ -3312,7 +3272,7 @@ function AdminWhatsappPageContent() {
               {inboxQueueFilter === "attention" ? (
                 <button
                   type="button"
-                  onClick={() => setInboxQueueFilter("all")}
+                  onClick={() => applyInboxQueueFilter("all")}
                   className="rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap bg-orange-600 text-white shadow-sm"
                   title="Clique para voltar para Todas"
                 >
@@ -3392,7 +3352,7 @@ function AdminWhatsappPageContent() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setInboxQueueFilter("all")}
+                    onClick={() => applyInboxQueueFilter("all")}
                     className="wa-filter-chip rounded-full px-3 py-1 text-xs font-medium"
                   >
                     Ver todas as conversas
@@ -3437,7 +3397,7 @@ function AdminWhatsappPageContent() {
                           <button
                             type="button"
                             onClick={() => toggleInboxDay(day.key)}
-                            className={`${isToday ? "sticky top-0 z-10" : ""} flex w-full items-center justify-between gap-2 px-3 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors ${headerClass}`}
+                            className={`sticky top-0 z-10 flex w-full items-center justify-between gap-2 px-3 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors ${headerClass}`}
                           >
                             <span className="flex flex-wrap items-center gap-1.5">
                               {open ? (
