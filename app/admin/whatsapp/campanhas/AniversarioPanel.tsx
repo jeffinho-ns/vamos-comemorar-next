@@ -72,9 +72,11 @@ type Props = {
 export function AniversarioPanel({ apiUrl, authHeaders, onPrepared }: Props) {
   const [month, setMonth] = useState(() => mesAtualSp());
   const [requireOptIn, setRequireOptIn] = useState(true);
-  const [headline, setHeadline] = useState("Aniversário no Seu Justino");
+  const [headline, setHeadline] = useState(
+    "Seu aniversário está chegando e a gente tem um convite pra você: comemorar no quintal mais famoso de Pinheiros! 🌳🎂",
+  );
   const [messageTemplate, setMessageTemplate] = useState(
-    "Oi! Vi que seu aniversário é neste mês e preparei uma mesa especial pra você celebrar com a gente. Quer que eu te ajude a reservar?",
+    "Pagode ao vivo todos os dias, chopp trincando e aquele clima agitado que você já conhece. Quer saber as condições exclusivas que a gente oferece pra você e seus convidados?",
   );
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);

@@ -591,9 +591,10 @@ export default function DashboardLayout({
     return null;
   }
 
+  // entitlementsFailed NÃO pode travar o admin em "Carregando..." eterno —
+  // senão o atendimento some em produção quando /me/entitlements dá timeout.
   const showBlockingLoader =
     !clientSessionReady ||
-    entitlementsFailed ||
     sessionExpired ||
     (hasStoredAuth && !isSuperAdmin && entitlementsLoading) ||
     ((isLoading || isLoadingPerms || entitlementsLoading || !roleResolved) &&
@@ -606,6 +607,27 @@ export default function DashboardLayout({
       <div className="flex min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 items-center justify-center">
         <AdminMenuRecovery />
         <div className="text-white text-xl">Carregando...</div>
+      </div>
+    );
+  }
+
+  if (entitlementsFailed && !isSuperAdmin) {
+    return (
+      <div className="flex min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 items-center justify-center p-6">
+        <AdminMenuRecovery />
+        <div className="max-w-md text-center text-white">
+          <p className="text-xl font-semibold">Não foi possível carregar suas permissões</p>
+          <p className="mt-2 text-sm text-gray-300">
+            A API demorou ou falhou. Atualize a página; se continuar, o banco pode estar sobrecarregado.
+          </p>
+          <button
+            type="button"
+            className="mt-4 rounded-lg bg-yellow-500 px-4 py-2 text-sm font-semibold text-gray-900"
+            onClick={() => window.location.reload()}
+          >
+            Tentar de novo
+          </button>
+        </div>
       </div>
     );
   }
