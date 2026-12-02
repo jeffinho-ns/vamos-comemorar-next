@@ -259,12 +259,42 @@ type MessageRow = {
 function getOutboundDeliveryLabel(rawPayload: unknown): string | null {
   if (!rawPayload || typeof rawPayload !== "object") return null;
   const payload = rawPayload as Record<string, unknown>;
+  if (payload.source === "wame_coexistence_history" || payload.source === "wame_history") {
+    return null;
+  }
   if (payload.queued === true) return "Na fila de envio";
   if (payload.mode === "local_best_effort") return "Não entregue";
   if (payload.delivery_status === "accepted" || payload.meta_message_id) {
     return "Enviado ao WhatsApp";
   }
   return null;
+}
+
+const INBOX_MEDIA_BODY_LABELS: Record<string, string> = {
+  "[image]": "📷 Foto",
+  "[media_placeholder]": "📎 Mídia",
+  "[sticker]": "Figurinha",
+  "[audio]": "Áudio",
+  "[voice]": "Áudio",
+  "[video]": "Vídeo",
+  "[document]": "Documento",
+  "[reaction]": "Reação",
+  "[location]": "Localização",
+  "[contacts]": "Contato",
+};
+
+function formatInboxMessageBody(body: string | null | undefined): string {
+  const raw = String(body || "").trim();
+  if (!raw) return "";
+  return INBOX_MEDIA_BODY_LABELS[raw.toLowerCase()] || INBOX_MEDIA_BODY_LABELS[raw] || raw;
+}
+
+function shouldShowMessageIntent(intent: string | null | undefined): boolean {
+  const value = String(intent || "").trim();
+  if (!value) return false;
+  if (/^WAME_/i.test(value)) return false;
+  if (value === "CAMPAIGN_SEND" || value === "CAMPAIGN_BATCH") return false;
+  return false; // intents são internos — não poluir a visão das atendentes
 }
 
 type ContactRow = {
@@ -3663,19 +3693,28 @@ function AdminWhatsappPageContent() {
                         ) : null}
                         {m.body ? (
                           <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                            {renderWhatsappBody(m.body)}
+                            {renderWhatsappBody(formatInboxMessageBody(m.body))}
                           </p>
                         ) : null}
-                        {m.direction === "inbound" && m.intent ? (
+                        {m.direction === "inbound" && shouldShowMessageIntent(m.intent) ? (
                           <p className="text-[10px] mt-1 opacity-80">
                             intent: {m.intent}
                           </p>
                         ) : null}
-                        {m.direction === "outbound" ? (
-                          <p className="text-[10px] mt-1 text-amber-100/90">
-                            {getOutboundDeliveryLabel(m.raw_payload) || "Enviado"}
-                          </p>
-                        ) : null}
+                        {(() => {
+                          if (m.direction !== "outbound") return null;
+                          const deliveryLabel =
+                            getOutboundDeliveryLabel(m.raw_payload) ||
+                            (String(m.intent || "").startsWith("WAME_")
+                              ? null
+                              : "Enviado");
+                          if (!deliveryLabel) return null;
+                          return (
+                            <p className="text-[10px] mt-1 text-amber-100/90">
+                              {deliveryLabel}
+                            </p>
+                          );
+                        })()}
                         <p
                           className={`text-[10px] mt-1 ${m.direction === "outbound" ? "text-amber-100" : "text-gray-400"}`}
                         >
