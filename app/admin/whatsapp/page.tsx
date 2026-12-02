@@ -47,7 +47,8 @@ import {
   formatReadableContactName,
   getEstablishmentDotClass,
 } from "./InboxConversationRow";
-import { AniversarioPanel } from "./campanhas/AniversarioPanel";
+import { CampanhasPanel } from "./crm/CampanhasPanel";
+import { CrmContactsPanel } from "./crm/CrmContactsPanel";
 import "./atendimento.css";
 
 const API_URL = getApiUrl();
@@ -379,50 +380,6 @@ type WhatsappAdminTab =
   | "crm"
   | "campanhas"
   | "relatorios";
-
-/** Códigos fixos (API/banco); labels em PT para o time (opção A — sem mudar enum). */
-type LeadContactStatus = "new" | "qualified" | "customer" | "inactive";
-
-const LEAD_CONTACT_STATUS_ORDER: LeadContactStatus[] = [
-  "new",
-  "qualified",
-  "customer",
-  "inactive",
-];
-
-const LEAD_CONTACT_STATUS_LABELS: Record<LeadContactStatus, string> = {
-  new: "Novo",
-  qualified: "Em qualificação",
-  customer: "Cliente",
-  inactive: "Inativo",
-};
-
-const LEAD_CONTACT_STATUS_HINTS: Record<LeadContactStatus, string> = {
-  new: "Primeiro contato ou ainda não trabalhado pelo time.",
-  qualified: "Em conversão ou já qualificado comercialmente.",
-  customer: "Já é cliente ou possui reserva associada.",
-  inactive: "Sem interesse no momento ou lead arquivado.",
-};
-
-function leadContactStatusLabel(code: string | null | undefined): string {
-  if (!code) return "—";
-  return LEAD_CONTACT_STATUS_LABELS[code as LeadContactStatus] ?? code;
-}
-
-function leadContactStatusBadgeClass(code: string | null | undefined): string {
-  switch (code) {
-    case "new":
-      return "bg-sky-100 text-sky-800";
-    case "qualified":
-      return "bg-amber-100 text-amber-900";
-    case "customer":
-      return "bg-emerald-100 text-emerald-800";
-    case "inactive":
-      return "bg-gray-200 text-gray-700";
-    default:
-      return "bg-gray-100 text-gray-600";
-  }
-}
 
 function conversationMatchesInboxFilter(
   conversation: ConversationRow,
@@ -2886,28 +2843,6 @@ function AdminWhatsappPageContent() {
     () => scopedCampaigns.filter((campaign) => campaign.is_active).length,
     [scopedCampaigns],
   );
-  const crmContactGroups = useMemo(() => {
-    const groups = new Map<
-      string,
-      { key: string; label: string; contactCount: number; contacts: ContactRow[] }
-    >();
-    for (const contact of scopedContacts) {
-      const id = contact.last_establishment_id || "sem_estabelecimento";
-      const key = String(id);
-      const label = contact.last_establishment_name || "Sem estabelecimento";
-      const current = groups.get(key);
-      if (!current) {
-        groups.set(key, { key, label, contactCount: 1, contacts: [contact] });
-      } else {
-        current.contactCount += 1;
-        current.contacts.push(contact);
-      }
-    }
-    return Array.from(groups.values()).sort((a, b) => {
-      if (b.contactCount !== a.contactCount) return b.contactCount - a.contactCount;
-      return a.label.localeCompare(b.label, "pt-BR");
-    });
-  }, [scopedContacts]);
   const establishmentEntryLinks = useMemo(
     () =>
       establishmentFilterOptions.map((opt) => {
@@ -4034,1010 +3969,123 @@ function AdminWhatsappPageContent() {
       ) : null}
 
       {showWhatsappArea && activeTab === "crm" ? (
-        <section className="rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="px-4 py-3 border-b border-gray-100 bg-gradient-to-r from-indigo-50/80 via-white to-white flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-gray-900">
-              Contatos WhatsApp (CRM)
-            </h2>
-            <p className="text-xs text-gray-500">
-              Lista por estabelecimento. Funil de lead: Novo → Em qualificação → Cliente →
-              Inativo.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={fetchContacts}
-              disabled={loadingContacts}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm hover:bg-gray-50 disabled:opacity-50"
-            >
-              {loadingContacts ? "Atualizando…" : "Atualizar contatos"}
-            </button>
-            <button
-              type="button"
-              onClick={handleExportContactsCsv}
-              disabled={exportingContacts}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {exportingContacts ? "Exportando…" : "Exportar CSV"}
-            </button>
-            <select
-              value={selectedCampaignForSend === "" ? "" : String(selectedCampaignForSend)}
-              onChange={(e) => {
-                const next = e.target.value ? Number(e.target.value) : "";
-                setSelectedCampaignForSend(next);
-                setBatchCampaignId(next);
-              }}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-            >
-              <option value="">Campanha para envio</option>
-              {campaigns.map((campaign) => (
-                <option key={campaign.id} value={String(campaign.id)}>
-                  {campaign.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleBulkSendCampaignFromCrm}
-              disabled={
-                bulkCampaignSending || selectedCampaignForSend === "" || campaigns.length === 0
-              }
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm hover:bg-indigo-700 disabled:opacity-50"
-              title="Envia para todos os contatos elegíveis da campanha (filtros + opt-in)"
-            >
-              {bulkCampaignSending ? "Enviando em massa…" : "Enviar em massa"}
-            </button>
-            {bulkCampaignSending ? (
-              <button
-                type="button"
-                onClick={handleCancelBulkCampaignSend}
-                disabled={cancellingBatchId !== null}
-                className="inline-flex items-center px-3 py-2 rounded-lg border border-red-300 text-red-700 text-sm hover:bg-red-50 disabled:opacity-50"
-              >
-                {cancellingBatchId !== null ? "Cancelando…" : "Cancelar envio"}
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="px-4 py-3 border-b border-gray-100 bg-indigo-50/40 space-y-3">
-          <div className="flex flex-wrap gap-3 items-end">
-            <div>
-              <label className="block text-xs text-gray-600 mb-1">Contatos por lote</label>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={batchChunkSize}
-                onChange={(e) => setBatchChunkSize(Number(e.target.value) || 25)}
-                disabled={bulkCampaignSending}
-                className="w-28 rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white disabled:opacity-50"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-gray-600 mb-1">Pausa entre envios (ms)</label>
-              <input
-                type="number"
-                min={0}
-                max={15000}
-                value={batchDelayMs}
-                onChange={(e) => setBatchDelayMs(Number(e.target.value) || 0)}
-                disabled={bulkCampaignSending}
-                className="w-36 rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white disabled:opacity-50"
-              />
-            </div>
-            <p className="text-xs text-gray-500 max-w-xl pb-2">
-              O envio em massa usa os filtros da campanha selecionada (estabelecimento, tags,
-              status e opt-in), não apenas os contatos visíveis na tabela abaixo.
-            </p>
-          </div>
-          {bulkSendProgress ? (
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
-                <span>
-                  Progresso: {bulkSendProgress.processed} / {bulkSendProgress.total} ·{" "}
-                  {bulkSendProgress.sentOk} enviados · {bulkSendProgress.sentFail} falhas ·{" "}
-                  {bulkSendProgress.status}
-                </span>
-                {bulkSendProgress.total > 0 ? (
-                  <span>
-                    {Math.min(
-                      100,
-                      Math.round((bulkSendProgress.processed / bulkSendProgress.total) * 100),
-                    )}
-                    %
-                  </span>
-                ) : null}
-              </div>
-              <div className="h-2 rounded-full bg-gray-200 overflow-hidden">
-                <div
-                  className="h-full bg-indigo-600 transition-all duration-300"
-                  style={{
-                    width:
-                      bulkSendProgress.total > 0
-                        ? `${Math.min(100, (bulkSendProgress.processed / bulkSendProgress.total) * 100)}%`
-                        : "0%",
-                  }}
-                />
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="p-4 border-b border-gray-100 grid grid-cols-1 md:grid-cols-4 gap-3 bg-gray-50/40">
-          <input
-            type="text"
-            value={contactSearch}
-            onChange={(e) => setContactSearch(e.target.value)}
-            placeholder="Buscar por nome, e-mail ou WhatsApp"
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-          />
-          <select
-            value={contactEstablishmentId === "" ? "" : String(contactEstablishmentId)}
-            onChange={(e) => {
-              if (!e.target.value) {
-                setContactEstablishmentId("");
-                return;
-              }
-              const parsed = Number(e.target.value);
-              setContactEstablishmentId(Number.isFinite(parsed) ? parsed : "");
-            }}
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-          >
-            <option value="">Todos os estabelecimentos</option>
-            {establishmentFilterOptions.map((opt) => (
-              <option key={opt.id} value={String(opt.id)}>
-                {opt.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={contactStatusFilter}
-            onChange={(e) =>
-              setContactStatusFilter(
-                e.target.value as "" | "new" | "qualified" | "customer" | "inactive",
-              )
-            }
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-          >
-            <option value="">Todos os status de lead</option>
-            {LEAD_CONTACT_STATUS_ORDER.map((s) => (
-              <option key={s} value={s} title={LEAD_CONTACT_STATUS_HINTS[s]}>
-                {LEAD_CONTACT_STATUS_LABELS[s]}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={fetchContacts}
-            disabled={loadingContacts}
-            className="inline-flex justify-center items-center px-3 py-2 rounded-lg bg-amber-600 text-white text-sm hover:bg-amber-700 disabled:opacity-50"
-          >
-            Aplicar filtros
-          </button>
-        </div>
-
-        <div className="p-4 border-b border-gray-100 bg-white">
-          <h3 className="text-sm font-semibold text-gray-800 mb-2">Importar base de contatos</h3>
-          <div className="text-xs text-gray-500 mb-3 space-y-1">
-            <p>
-              <strong>Passo 1:</strong> selecione o estabelecimento acima (não vai dentro do CSV).
-            </p>
-            <p>
-              <strong>Passo 2:</strong> cole ou carregue um CSV. A coluna obrigatória é{" "}
-              <code className="text-[11px] bg-gray-100 px-1 rounded">telefone</code> (WhatsApp com
-              DDI 55). Opcionais: nome, email, marketing_opt_in, tags.
-            </p>
-            <p>
-              <strong>Contato único:</strong> cole duas linhas — cabeçalho + linha de dados — ou só
-              uma linha no formato{" "}
-              <code className="text-[11px] bg-gray-100 px-1 rounded">
-                5511999999999,Maria,true,vip
-              </code>{" "}
-              (telefone primeiro).
-            </p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-            <select
-              value={importEstablishmentId === "" ? "" : String(importEstablishmentId)}
-              onChange={(e) => {
-                if (!e.target.value) {
-                  setImportEstablishmentId("");
-                  return;
-                }
-                const parsed = Number(e.target.value);
-                setImportEstablishmentId(Number.isFinite(parsed) ? parsed : "");
-              }}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-            >
-              <option value="">Estabelecimento da base (obrigatório)</option>
-              {establishmentFilterOptions.map((opt) => (
-                <option key={opt.id} value={String(opt.id)}>
-                  {opt.name}
-                </option>
-              ))}
-            </select>
-            <label className="inline-flex items-center gap-2 text-sm text-gray-700 px-2">
-              <input
-                type="checkbox"
-                checked={importDefaultOptIn}
-                onChange={(e) => setImportDefaultOptIn(e.target.checked)}
-              />
-              Marcar opt-in na importação
-            </label>
-            <input
-              type="text"
-              value={importSourceTag}
-              onChange={(e) => setImportSourceTag(e.target.value)}
-              placeholder="Tag da fonte (ex.: planilha-junho)"
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-            />
-          </div>
-          <textarea
-            value={importCsvText}
-            onChange={(e) => setImportCsvText(e.target.value)}
-            placeholder={`telefone,nome,email,marketing_opt_in,tags\n5511999999999,Maria Silva,maria@email.com,true,vip`}
-            rows={5}
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-mono mb-3"
-          />
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleDownloadImportTemplate}
-              className="inline-flex items-center px-3 py-2 rounded-lg border border-gray-200 text-sm hover:bg-gray-50"
-            >
-              Baixar modelo CSV
-            </button>
-            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 text-sm cursor-pointer hover:bg-gray-50">
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                className="hidden"
-                onChange={(e) => handleImportFileChange(e.target.files?.[0] ?? null)}
-              />
-              Carregar CSV
-            </label>
-            <button
-              type="button"
-              onClick={handleImportContacts}
-              disabled={importingContacts}
-              className="inline-flex items-center px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {importingContacts ? "Importando…" : "Importar contatos"}
-            </button>
-            <button
-              type="button"
-              onClick={handleBackfillOptIn}
-              disabled={backfillOptInLoading}
-              className="inline-flex items-center px-3 py-2 rounded-lg border border-emerald-300 text-emerald-800 text-sm hover:bg-emerald-50 disabled:opacity-50"
-              title="Concede opt-in a quem já mandou mensagem pelo WhatsApp"
-            >
-              {backfillOptInLoading ? "Processando…" : "Opt-in para quem já conversou"}
-            </button>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-50 text-gray-600">
-              <tr>
-                <th className="text-left px-4 py-2">Contato</th>
-                <th className="text-left px-4 py-2">WhatsApp</th>
-                <th className="text-left px-4 py-2">E-mail</th>
-                <th className="text-left px-4 py-2">Estabelecimento</th>
-                <th className="text-left px-4 py-2">
-                  <span className="block">Lead / CRM</span>
-                  <span className="block text-[10px] font-normal text-gray-400">
-                    opt-in, status, tags, notas
-                  </span>
-                </th>
-                <th className="text-left px-4 py-2">Último contato</th>
-                <th className="text-left px-4 py-2">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contacts.length === 0 && !loadingContacts ? (
-                <tr>
-                  <td
-                    className="px-4 py-4 text-gray-500"
-                    colSpan={7}
-                  >
-                    Nenhum contato encontrado com os filtros atuais.
-                  </td>
-                </tr>
-              ) : null}
-              {crmContactGroups.map((group) => (
-                <Fragment key={`group-${group.key}`}>
-                  <tr className="border-t border-indigo-100 bg-indigo-50/60">
-                    <td colSpan={7} className="px-4 py-2 text-xs font-semibold text-indigo-900">
-                      {group.label} • {group.contactCount} contato(s)
-                    </td>
-                  </tr>
-                  {group.contacts.map((contact) => (
-                    <tr key={contact.id} className="border-t border-gray-100 hover:bg-gray-50/70 transition-colors">
-                      <td className="px-4 py-2 text-gray-900">
-                        {contact.contact_name || "Sem nome"}
-                      </td>
-                      <td className="px-4 py-2 font-mono text-xs text-gray-700">
-                        {contact.wa_id}
-                      </td>
-                      <td className="px-4 py-2 text-gray-700">
-                        {contact.client_email || "—"}
-                      </td>
-                      <td className="px-4 py-2 text-gray-700">
-                        {contact.last_establishment_name || "—"}
-                      </td>
-                      <td className="px-4 py-2 text-gray-700 min-w-[260px]">
-                        <div className="space-y-1">
-                          <p className="text-[10px] text-gray-500">
-                            Status:{" "}
-                            <span
-                              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium ${leadContactStatusBadgeClass(
-                                contactDrafts[contact.id]?.contact_status ?? contact.contact_status,
-                              )}`}
-                            >
-                              {leadContactStatusLabel(
-                                contactDrafts[contact.id]?.contact_status ?? contact.contact_status,
-                              )}
-                            </span>
-                          </p>
-                          <label className="flex items-center gap-2 text-xs">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(contactDrafts[contact.id]?.marketing_opt_in)}
-                              onChange={(e) =>
-                                setContactDrafts((prev) => ({
-                                  ...prev,
-                                  [contact.id]: {
-                                    ...(prev[contact.id] || {
-                                      marketing_opt_in: false,
-                                      contact_status: "new",
-                                      tags: "",
-                                      notes: "",
-                                    }),
-                                    marketing_opt_in: e.target.checked,
-                                  },
-                                }))
-                              }
-                            />
-                            Opt-in marketing
-                          </label>
-                          <select
-                            value={contactDrafts[contact.id]?.contact_status || "new"}
-                            onChange={(e) =>
-                              setContactDrafts((prev) => ({
-                                ...prev,
-                                [contact.id]: {
-                                  ...(prev[contact.id] || {
-                                    marketing_opt_in: false,
-                                    contact_status: "new",
-                                    tags: "",
-                                    notes: "",
-                                  }),
-                                  contact_status: e.target.value,
-                                },
-                              }))
-                            }
-                            className="w-full rounded border border-gray-200 px-2 py-1 text-xs bg-white"
-                            aria-label="Status do lead"
-                          >
-                            {LEAD_CONTACT_STATUS_ORDER.map((s) => (
-                              <option key={s} value={s} title={LEAD_CONTACT_STATUS_HINTS[s]}>
-                                {LEAD_CONTACT_STATUS_LABELS[s]}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="text"
-                            value={contactDrafts[contact.id]?.tags || ""}
-                            onChange={(e) =>
-                              setContactDrafts((prev) => ({
-                                ...prev,
-                                [contact.id]: {
-                                  ...(prev[contact.id] || {
-                                    marketing_opt_in: false,
-                                    contact_status: "new",
-                                    tags: "",
-                                    notes: "",
-                                  }),
-                                  tags: e.target.value,
-                                },
-                              }))
-                            }
-                            placeholder="tags separadas por vírgula"
-                            className="w-full rounded border border-gray-200 px-2 py-1 text-xs"
-                          />
-                          <input
-                            type="text"
-                            value={contactDrafts[contact.id]?.notes || ""}
-                            onChange={(e) =>
-                              setContactDrafts((prev) => ({
-                                ...prev,
-                                [contact.id]: {
-                                  ...(prev[contact.id] || {
-                                    marketing_opt_in: false,
-                                    contact_status: "new",
-                                    tags: "",
-                                    notes: "",
-                                  }),
-                                  notes: e.target.value,
-                                },
-                              }))
-                            }
-                            placeholder="nota interna"
-                            className="w-full rounded border border-gray-200 px-2 py-1 text-xs"
-                          />
-                        </div>
-                      </td>
-                      <td className="px-4 py-2 text-gray-700">
-                        {formatSaoPauloDateTime(contact.last_seen_at)}
-                      </td>
-                      <td className="px-4 py-2">
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleSaveContact(contact.id)}
-                            disabled={savingContactIds.includes(contact.id)}
-                            className="inline-flex items-center px-2.5 py-1.5 rounded bg-amber-600 text-white text-xs hover:bg-amber-700 disabled:opacity-50"
-                          >
-                            {savingContactIds.includes(contact.id) ? "Salvando…" : "Salvar"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSendCampaignToContact(contact.id)}
-                            disabled={
-                              sendCampaignLoading ||
-                              bulkCampaignSending ||
-                              !selectedCampaignForSend
-                            }
-                            className="inline-flex items-center px-2.5 py-1.5 rounded bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-50"
-                            title="Respeita trava de opt-in"
-                          >
-                            {sendCampaignLoading ? "Enviando…" : "Enviar campanha"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        </section>
+        <CrmContactsPanel
+          contacts={scopedContacts}
+          loadingContacts={loadingContacts}
+          exportingContacts={exportingContacts}
+          contactSearch={contactSearch}
+          onContactSearch={setContactSearch}
+          contactEstablishmentId={contactEstablishmentId}
+          onContactEstablishmentId={setContactEstablishmentId}
+          contactStatusFilter={contactStatusFilter}
+          onContactStatusFilter={setContactStatusFilter}
+          establishmentOptions={establishmentFilterOptions}
+          campaigns={scopedCampaigns}
+          selectedCampaignForSend={selectedCampaignForSend}
+          onSelectedCampaignForSend={(next) => {
+            setSelectedCampaignForSend(next);
+            setBatchCampaignId(next);
+          }}
+          batchChunkSize={batchChunkSize}
+          onBatchChunkSize={setBatchChunkSize}
+          batchDelayMs={batchDelayMs}
+          onBatchDelayMs={setBatchDelayMs}
+          bulkCampaignSending={bulkCampaignSending}
+          bulkSendProgress={bulkSendProgress}
+          cancellingBatchId={cancellingBatchId}
+          contactDrafts={contactDrafts}
+          onContactDraftChange={(contactId, patch) => {
+            setContactDrafts((prev) => ({
+              ...prev,
+              [contactId]: {
+                ...(prev[contactId] || {
+                  marketing_opt_in: false,
+                  contact_status: "new",
+                  tags: "",
+                  notes: "",
+                }),
+                ...patch,
+              },
+            }));
+          }}
+          savingContactIds={savingContactIds}
+          sendCampaignLoading={sendCampaignLoading}
+          importEstablishmentId={importEstablishmentId}
+          onImportEstablishmentId={setImportEstablishmentId}
+          importCsvText={importCsvText}
+          onImportCsvText={setImportCsvText}
+          importDefaultOptIn={importDefaultOptIn}
+          onImportDefaultOptIn={setImportDefaultOptIn}
+          importSourceTag={importSourceTag}
+          onImportSourceTag={setImportSourceTag}
+          importingContacts={importingContacts}
+          backfillOptInLoading={backfillOptInLoading}
+          onRefresh={fetchContacts}
+          onExportCsv={handleExportContactsCsv}
+          onApplyFilters={fetchContacts}
+          onBulkSend={handleBulkSendCampaignFromCrm}
+          onCancelBulk={handleCancelBulkCampaignSend}
+          onSaveContact={handleSaveContact}
+          onSendCampaignToContact={handleSendCampaignToContact}
+          onDownloadImportTemplate={handleDownloadImportTemplate}
+          onImportFileChange={handleImportFileChange}
+          onImportContacts={handleImportContacts}
+          onBackfillOptIn={handleBackfillOptIn}
+          formatDateTime={formatSaoPauloDateTime}
+        />
       ) : null}
 
       {showWhatsappArea && activeTab === "campanhas" ? (
-        <section className="rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="px-4 py-3 border-b border-gray-100 bg-gradient-to-r from-emerald-50/80 via-white to-white">
-          <h2 className="text-base font-semibold text-gray-900">
-            Campanhas (estilo e-mail marketing)
-          </h2>
-          <p className="text-xs text-gray-500">
-            Título + imagem + texto. Modo automático: imagem livre na janela de 24h; template Meta
-            fora dela (bases importadas e disparo em massa).
-          </p>
-        </div>
-        <div className="p-4 border-b border-gray-100">
-          <AniversarioPanel
-            apiUrl={API_URL}
-            authHeaders={authHeaders}
-            onPrepared={({ campaignId }) => {
-              if (campaignId) setBatchCampaignId(campaignId);
-              void fetchCampaigns();
-            }}
-          />
-        </div>
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4 border-b border-gray-100">
-          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
-          <select
-            value={campaignForm.establishment_id === "" ? "" : String(campaignForm.establishment_id)}
-            onChange={(e) =>
-              setCampaignForm((prev) => ({
-                ...prev,
-                establishment_id: e.target.value ? Number(e.target.value) : "",
-              }))
-            }
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-          >
-            <option value="">Selecione o estabelecimento</option>
-            {establishmentFilterOptions.map((opt) => (
-              <option key={opt.id} value={String(opt.id)}>
-                {opt.name}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            value={campaignForm.name}
-            onChange={(e) =>
-              setCampaignForm((prev) => ({ ...prev, name: e.target.value }))
-            }
-            placeholder="Nome interno da campanha"
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            value={campaignForm.headline}
-            onChange={(e) =>
-              setCampaignForm((prev) => ({ ...prev, headline: e.target.value }))
-            }
-            placeholder="Título (assunto — aparece no topo da mensagem)"
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm md:col-span-2"
-          />
-          <textarea
-            value={campaignForm.message_template}
-            onChange={(e) =>
-              setCampaignForm((prev) => ({ ...prev, message_template: e.target.value }))
-            }
-            placeholder="Texto principal da campanha"
-            rows={5}
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm md:col-span-2"
-          />
-          <div className="md:col-span-2 flex flex-wrap gap-2 items-center">
-            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 text-sm cursor-pointer hover:bg-gray-50">
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                disabled={uploadingCampaignImage}
-                onChange={(e) => handleUploadCampaignImage(e.target.files?.[0] ?? null)}
-              />
-              {uploadingCampaignImage ? "Enviando imagem…" : "Enviar imagem hero"}
-            </label>
-            {campaignForm.image_url ? (
-              <span className="text-xs text-emerald-700 truncate max-w-[240px]">Imagem OK</span>
-            ) : null}
-          </div>
-          <select
-            value={campaignForm.send_mode}
-            onChange={(e) =>
-              setCampaignForm((prev) => ({
-                ...prev,
-                send_mode: e.target.value as "auto" | "session" | "template",
-              }))
-            }
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white md:col-span-2"
-          >
-            <option value="auto">Modo automático (recomendado)</option>
-            <option value="session">Só janela 24h (sem template)</option>
-            <option value="template">Só template Meta (marketing em massa)</option>
-          </select>
-          <input
-            type="text"
-            value={campaignForm.meta_template_name}
-            onChange={(e) =>
-              setCampaignForm((prev) => ({ ...prev, meta_template_name: e.target.value }))
-            }
-            placeholder="Template Meta (opcional — default: agilizai_campanha_marketing)"
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm md:col-span-2"
-          />
-          <input
-            type="text"
-            value={campaignForm.tags_filter}
-            onChange={(e) =>
-              setCampaignForm((prev) => ({ ...prev, tags_filter: e.target.value }))
-            }
-            placeholder="Filtro de tags (vip, rooftop, aniversário)"
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-          />
-          <div className="flex gap-2">
-            <select
-              value={campaignForm.status_filter}
-              onChange={(e) =>
-                setCampaignForm((prev) => ({
-                  ...prev,
-                  status_filter: e.target.value as
-                    | ""
-                    | "new"
-                    | "qualified"
-                    | "customer"
-                    | "inactive",
-                }))
-              }
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-            >
-              <option value="">Status de lead: todos</option>
-              {LEAD_CONTACT_STATUS_ORDER.map((s) => (
-                <option key={s} value={s} title={LEAD_CONTACT_STATUS_HINTS[s]}>
-                  {LEAD_CONTACT_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-            <label className="inline-flex items-center gap-2 text-xs whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={campaignForm.only_opt_in}
-                onChange={(e) =>
-                  setCampaignForm((prev) => ({ ...prev, only_opt_in: e.target.checked }))
-                }
-              />
-              Só opt-in
-            </label>
-          </div>
-          <button
-            type="button"
-            onClick={handleCreateCampaign}
-            disabled={savingCampaign}
-            className="inline-flex justify-center items-center px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700 disabled:opacity-50 md:col-span-2"
-          >
-            {savingCampaign ? "Salvando campanha…" : "Salvar campanha"}
-          </button>
-          </div>
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
-            <p className="text-xs font-semibold text-gray-600 mb-2">Prévia (como o cliente vê)</p>
-            <div className="rounded-lg bg-white border border-gray-100 shadow-sm overflow-hidden">
-              {campaignForm.image_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={campaignForm.image_url}
-                  alt="Prévia campanha"
-                  className="w-full max-h-40 object-cover"
-                />
-              ) : (
-                <div className="h-24 bg-gray-100 flex items-center justify-center text-xs text-gray-400">
-                  Sem imagem
-                </div>
-              )}
-              <div className="p-3 text-sm">
-                <p className="font-semibold text-gray-900">
-                  {campaignForm.headline || campaignForm.name || "Título da campanha"}
-                </p>
-                <p className="text-gray-700 mt-2 whitespace-pre-wrap text-xs">
-                  {campaignForm.message_template || "Texto da campanha…"}
-                </p>
-              </div>
-            </div>
-            <p className="text-[10px] text-gray-500 mt-2">
-              Template Meta: cabeçalho IMAGE + corpo com {"{{1}}"} título e {"{{2}}"} texto.
-              Necessário para disparos fora da janela de 24h.
-            </p>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-50 text-gray-600">
-              <tr>
-                <th className="text-left px-4 py-2">Campanha</th>
-                <th className="text-left px-4 py-2">Estabelecimento</th>
-                <th className="text-left px-4 py-2">Filtros</th>
-                <th className="text-left px-4 py-2">Status</th>
-                <th className="text-left px-4 py-2">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {campaigns.length === 0 && !loadingCampaigns ? (
-                <tr>
-                  <td className="px-4 py-4 text-gray-500" colSpan={5}>
-                    Nenhuma campanha salva ainda.
-                  </td>
-                </tr>
-              ) : null}
-              {campaigns.map((campaign) => (
-                <tr key={campaign.id} className="border-t border-gray-100 hover:bg-gray-50/70 transition-colors">
-                  <td className="px-4 py-2 text-gray-900">
-                    <p className="font-medium">{campaign.name}</p>
-                    {campaign.headline ? (
-                      <p className="text-xs font-medium text-gray-700">{campaign.headline}</p>
-                    ) : null}
-                    {campaign.image_url ? (
-                      <p className="text-[10px] text-indigo-600">Com imagem</p>
-                    ) : null}
-                    <p className="text-xs text-gray-500 line-clamp-2">
-                      {campaign.message_template}
-                    </p>
-                    <p className="text-[10px] text-gray-400">Modo: {campaign.send_mode || "auto"}</p>
-                  </td>
-                  <td className="px-4 py-2 text-gray-700">
-                    {campaign.establishment_name || `ID ${campaign.establishment_id}`}
-                  </td>
-                  <td className="px-4 py-2 text-gray-700 text-xs">
-                    <pre className="whitespace-pre-wrap">
-                      {JSON.stringify(campaign.target_filters || {}, null, 2)}
-                    </pre>
-                  </td>
-                  <td className="px-4 py-2">
-                    <span
-                      className={`text-xs px-2 py-1 rounded ${
-                        campaign.is_active
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-gray-100 text-gray-600"
-                      }`}
-                    >
-                      {campaign.is_active ? "Ativa" : "Inativa"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleUseCampaignOnComposer(campaign)}
-                        className="inline-flex items-center px-2.5 py-1.5 rounded bg-amber-600 text-white text-xs hover:bg-amber-700"
-                      >
-                        Usar no atendimento
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handlePreviewCampaignAudience(campaign.id)}
-                        disabled={previewLoadingCampaignId === campaign.id}
-                        className="inline-flex items-center px-2.5 py-1.5 rounded border border-gray-300 text-xs hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        {previewLoadingCampaignId === campaign.id
-                          ? "Calculando…"
-                          : "Prévia público"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleCampaignActive(campaign)}
-                        disabled={savingCampaign}
-                        className="inline-flex items-center px-2.5 py-1.5 rounded border border-gray-300 text-xs hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        {campaign.is_active ? "Desativar" : "Ativar"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCampaign(campaign.id)}
-                        disabled={deletingCampaignId === campaign.id}
-                        className="inline-flex items-center px-2.5 py-1.5 rounded bg-red-600 text-white text-xs hover:bg-red-700 disabled:opacity-50"
-                      >
-                        {deletingCampaignId === campaign.id ? "Removendo…" : "Remover"}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="border-t border-gray-100 p-4 space-y-4 bg-slate-50/70">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-900">
-              Disparo em lote (marketing)
-            </h3>
-            <p className="text-xs text-gray-500">
-              Crie uma fila por campanha e processe em chunks (com pausa entre envios). Cada
-              chamada envia até um chunk; repita até o status ficar concluído.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3 items-end">
-            <div className="min-w-[200px]">
-              <label className="block text-xs text-gray-600 mb-1">Campanha</label>
-              <select
-                value={batchCampaignId === "" ? "" : String(batchCampaignId)}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setBatchCampaignId(v ? Number(v) : "");
-                  setBatchLogsForId(null);
-                  setBatchLogs([]);
-                }}
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-              >
-                <option value="">Selecione…</option>
-                {campaigns.map((c) => (
-                  <option key={c.id} value={String(c.id)}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-gray-600 mb-1">Contatos por chunk</label>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={batchChunkSize}
-                onChange={(e) => setBatchChunkSize(Number(e.target.value) || 25)}
-                className="w-28 rounded-lg border border-gray-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-gray-600 mb-1">Pausa (ms)</label>
-              <input
-                type="number"
-                min={0}
-                max={15000}
-                value={batchDelayMs}
-                onChange={(e) => setBatchDelayMs(Number(e.target.value) || 0)}
-                className="w-28 rounded-lg border border-gray-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={handleCreateCampaignBatch}
-              disabled={batchCampaignId === "" || creatingBatch}
-              className="inline-flex items-center px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {creatingBatch ? "Criando fila…" : "Criar fila"}
-            </button>
-            <button
-              type="button"
-              onClick={() => fetchCampaignBatches()}
-              disabled={batchCampaignId === "" || loadingBatches}
-              className="inline-flex items-center px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm hover:bg-gray-50 disabled:opacity-50"
-            >
-              {loadingBatches ? "Atualizando…" : "Atualizar filas"}
-            </button>
-          </div>
-
-          {batchCampaignId !== "" ? (
-            <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-              <table className="min-w-full text-sm">
-                <thead className="bg-gray-50 text-gray-600">
-                  <tr>
-                    <th className="text-left px-3 py-2">#</th>
-                    <th className="text-left px-3 py-2">Status</th>
-                    <th className="text-left px-3 py-2">Planejado</th>
-                    <th className="text-left px-3 py-2">Processados</th>
-                    <th className="text-left px-3 py-2">Enviados</th>
-                    <th className="text-left px-3 py-2">Falhas</th>
-                    <th className="text-left px-3 py-2">Pulados</th>
-                    <th className="text-left px-3 py-2">Chunk / delay</th>
-                    <th className="text-left px-3 py-2">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {campaignBatches.length === 0 && !loadingBatches ? (
-                    <tr>
-                      <td colSpan={9} className="px-3 py-4 text-gray-500">
-                        Nenhuma fila para esta campanha. Crie uma acima.
-                      </td>
-                    </tr>
-                  ) : null}
-                  {campaignBatches.map((b) => (
-                    <tr key={b.id} className="border-t border-gray-100 hover:bg-gray-50/70 transition-colors">
-                      <td className="px-3 py-2 font-mono text-xs">{b.id}</td>
-                      <td className="px-3 py-2">
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded ${
-                            b.status === "completed"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : b.status === "queued"
-                                ? "bg-amber-100 text-amber-800"
-                                : b.status === "processing"
-                                  ? "bg-blue-100 text-blue-800"
-                                  : b.status === "cancelled"
-                                    ? "bg-gray-200 text-gray-700"
-                                    : "bg-red-100 text-red-800"
-                          }`}
-                        >
-                          {b.status}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2">{b.total_planned}</td>
-                      <td className="px-3 py-2">{b.processed_count}</td>
-                      <td className="px-3 py-2">{b.sent_ok}</td>
-                      <td className="px-3 py-2">{b.sent_fail}</td>
-                      <td className="px-3 py-2">{b.skipped_count}</td>
-                      <td className="px-3 py-2 text-xs">
-                        {b.chunk_size} / {b.delay_ms}ms
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex flex-wrap gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleProcessBatch(b.id)}
-                            disabled={
-                              processingBatchId === b.id ||
-                              b.status === "completed" ||
-                              b.status === "cancelled" ||
-                              b.status === "failed"
-                            }
-                            className="px-2 py-1 rounded bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-40"
-                          >
-                            {processingBatchId === b.id ? "Processando…" : "Próximo chunk"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCancelBatch(b.id)}
-                            disabled={
-                              cancellingBatchId === b.id ||
-                              b.status === "completed" ||
-                              b.status === "cancelled" ||
-                              b.status === "failed"
-                            }
-                            className="px-2 py-1 rounded border border-gray-300 text-xs hover:bg-gray-50 disabled:opacity-40"
-                          >
-                            {cancellingBatchId === b.id ? "…" : "Cancelar"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleLoadBatchLogs(b.id)}
-                            disabled={loadingBatchLogs}
-                            className="px-2 py-1 rounded border border-gray-300 text-xs hover:bg-gray-50"
-                          >
-                            Logs
-                          </button>
-                        </div>
-                        {b.error_message ? (
-                          <p className="text-[10px] text-red-600 mt-1 max-w-[220px]">
-                            {b.error_message}
-                          </p>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          {batchLogsForId !== null ? (
-            <div className="rounded-lg border border-gray-200 bg-white p-3">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <p className="text-xs font-medium text-gray-700">
-                  Logs do lote #{batchLogsForId}
-                </p>
-                {loadingBatchLogs ? (
-                  <span className="text-xs text-gray-500">Carregando…</span>
-                ) : null}
-              </div>
-              <div className="max-h-56 overflow-y-auto">
-                <table className="min-w-full text-xs">
-                  <thead className="text-gray-500 border-b border-gray-100">
-                    <tr>
-                      <th className="text-left py-1 pr-2">Quando</th>
-                      <th className="text-left py-1 pr-2">WhatsApp</th>
-                      <th className="text-left py-1 pr-2">Status</th>
-                      <th className="text-left py-1">Detalhe</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {batchLogs.length === 0 && !loadingBatchLogs ? (
-                      <tr>
-                        <td colSpan={4} className="py-2 text-gray-500">
-                          Nenhum registro ainda.
-                        </td>
-                      </tr>
-                    ) : null}
-                    {batchLogs.map((log) => (
-                      <tr key={log.id} className="border-t border-gray-50">
-                        <td className="py-1 pr-2 whitespace-nowrap">
-                          {formatSaoPauloDateTime(log.created_at)}
-                        </td>
-                        <td className="py-1 pr-2 font-mono">{log.wa_id}</td>
-                        <td className="py-1 pr-2">{log.status}</td>
-                        <td className="py-1 text-gray-600">
-                          {log.error_message || "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        {campaignAudiencePreview ? (
-          <div className="border-t border-gray-100 p-4 bg-gradient-to-b from-gray-50 to-white">
-            <p className="text-sm text-gray-800">
-              Prévia da campanha #{campaignAudiencePreview.campaignId}:{" "}
-              <strong>{campaignAudiencePreview.estimatedCount}</strong> contatos.
-            </p>
-            <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2">
-              {campaignAudiencePreview.sample.map((contact) => (
-                <div
-                  key={contact.id}
-                  className="rounded border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700"
-                >
-                  <p className="font-medium text-gray-900">
-                    {contact.contact_name || "Sem nome"}
-                  </p>
-                  <p>{contact.wa_id}</p>
-                  <p>
-                    Lead: {leadContactStatusLabel(contact.contact_status)} • opt-in:{" "}
-                    {contact.marketing_opt_in ? "sim" : "não"}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-        </section>
+        <CampanhasPanel
+          apiUrl={API_URL}
+          authHeaders={authHeaders}
+          campaigns={scopedCampaigns}
+          loadingCampaigns={loadingCampaigns}
+          campaignForm={campaignForm}
+          onCampaignFormChange={(patch) =>
+            setCampaignForm((prev) => ({ ...prev, ...patch }))
+          }
+          establishmentOptions={establishmentFilterOptions}
+          uploadingCampaignImage={uploadingCampaignImage}
+          savingCampaign={savingCampaign}
+          deletingCampaignId={deletingCampaignId}
+          previewLoadingCampaignId={previewLoadingCampaignId}
+          campaignAudiencePreview={campaignAudiencePreview}
+          batchCampaignId={batchCampaignId}
+          onBatchCampaignId={(next) => {
+            setBatchCampaignId(next);
+            setBatchLogsForId(null);
+            setBatchLogs([]);
+          }}
+          batchChunkSize={batchChunkSize}
+          onBatchChunkSize={setBatchChunkSize}
+          batchDelayMs={batchDelayMs}
+          onBatchDelayMs={setBatchDelayMs}
+          creatingBatch={creatingBatch}
+          loadingBatches={loadingBatches}
+          campaignBatches={campaignBatches}
+          processingBatchId={processingBatchId}
+          cancellingBatchId={cancellingBatchId}
+          batchLogsForId={batchLogsForId}
+          batchLogs={batchLogs}
+          loadingBatchLogs={loadingBatchLogs}
+          onUploadImage={handleUploadCampaignImage}
+          onCreateCampaign={handleCreateCampaign}
+          onUseCampaignOnComposer={handleUseCampaignOnComposer}
+          onPreviewAudience={handlePreviewCampaignAudience}
+          onToggleActive={handleToggleCampaignActive}
+          onDeleteCampaign={handleDeleteCampaign}
+          onCreateBatch={handleCreateCampaignBatch}
+          onRefreshBatches={() => fetchCampaignBatches()}
+          onProcessBatch={handleProcessBatch}
+          onCancelBatch={handleCancelBatch}
+          onLoadBatchLogs={handleLoadBatchLogs}
+          onBirthdayPrepared={({ campaignId }) => {
+            if (campaignId) setBatchCampaignId(campaignId);
+            void fetchCampaigns();
+          }}
+          formatDateTime={formatSaoPauloDateTime}
+        />
       ) : null}
 
       {showWhatsappArea && activeTab === "relatorios" ? (
