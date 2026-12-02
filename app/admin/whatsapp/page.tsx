@@ -1177,7 +1177,7 @@ function AdminWhatsappPageContent() {
     conversationsFetchAbortRef.current = controller;
     try {
       const params = new URLSearchParams();
-      params.set("limit", "1000");
+      params.set("limit", silent ? "350" : "1000");
       if (inboxEstablishmentFilter === "unassigned") {
         params.set("establishment_id", "unassigned");
       } else if (inboxEstablishmentFilter !== "all") {
@@ -1227,8 +1227,9 @@ function AdminWhatsappPageContent() {
       // Poll silencioso não pode apagar erro de envio — senão a atendente não vê a falha.
       if (!silent) setError(null);
       try {
+        const msgLimit = silent ? 200 : 500;
         const res = await fetch(
-          `${API_URL}/api/admin/whatsapp/conversations/${encodeURIComponent(waId)}/messages`,
+          `${API_URL}/api/admin/whatsapp/conversations/${encodeURIComponent(waId)}/messages?limit=${msgLimit}`,
           { headers: authHeaders },
         );
         if (!res.ok) {
@@ -1421,36 +1422,41 @@ function AdminWhatsappPageContent() {
   useEffect(() => {
     if (!sessionToken) return;
     if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
+    if (activeTab !== "atendimento") return;
     fetchConversations();
-  }, [sessionToken, canAccessWhatsapp, permsLoading, fetchConversations]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, activeTab, fetchConversations]);
 
   useEffect(() => {
     if (!sessionToken) return;
     if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
+    if (activeTab !== "crm" && activeTab !== "campanhas") return;
     fetchContacts();
-  }, [sessionToken, canAccessWhatsapp, permsLoading, fetchContacts]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, activeTab, fetchContacts]);
 
   useEffect(() => {
     if (!sessionToken) return;
     if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
+    if (activeTab !== "crm" && activeTab !== "campanhas") return;
     fetchCampaigns();
-  }, [sessionToken, canAccessWhatsapp, permsLoading, fetchCampaigns]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, activeTab, fetchCampaigns]);
 
   useEffect(() => {
     if (!sessionToken || batchCampaignId === "") return;
     if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
+    if (activeTab !== "campanhas") return;
     fetchCampaignBatches();
-  }, [sessionToken, canAccessWhatsapp, permsLoading, batchCampaignId, fetchCampaignBatches]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, activeTab, batchCampaignId, fetchCampaignBatches]);
 
   useEffect(() => {
-    if (!token || !canAccessWhatsapp) return;
+    if (!sessionToken || !canAccessWhatsapp) return;
+    if (activeTab !== "relatorios") return;
     fetchReportSummary();
-  }, [token, canAccessWhatsapp, fetchReportSummary]);
+  }, [sessionToken, canAccessWhatsapp, activeTab, fetchReportSummary]);
 
   useEffect(() => {
-    if (!selectedWaId || !token) return;
+    if (!selectedWaId || !sessionToken) return;
     fetchMessages(selectedWaId);
-  }, [selectedWaId, token, fetchMessages]);
+  }, [selectedWaId, sessionToken, fetchMessages]);
 
   useEffect(() => {
     draftDirtyRef.current = false;
@@ -1471,7 +1477,8 @@ function AdminWhatsappPageContent() {
   }, [messages, selectedWaId]);
 
   useEffect(() => {
-    if (!token || !canAccessWhatsapp) return;
+    if (!sessionToken || activeTab !== "atendimento") return;
+    if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
 
     const socket = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
@@ -1482,28 +1489,57 @@ function AdminWhatsappPageContent() {
       socket.emit("join_whatsapp_inbox");
     });
 
-    const onUpdate = () => {
+    let debounceTimer: number | null = null;
+    const triggerRefresh = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       fetchConversations({ silent: true });
       if (selectedWaId) {
         fetchMessages(selectedWaId, { silent: true });
       }
     };
 
+    const onUpdate = () => {
+      if (debounceTimer != null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        triggerRefresh();
+      }, 350);
+    };
+
     socket.on("whatsapp_inbox_update", onUpdate);
 
+    // Quando o Socket.IO está conectado, ele já empurra eventos em tempo real;
+    // o intervalo serve só como reconciliação leve (20s conectado / 8s offline).
+    let lastTickAt = Date.now();
     const interval = window.setInterval(() => {
-      fetchConversations({ silent: true });
-      if (selectedWaId) fetchMessages(selectedWaId, { silent: true });
+      const targetIntervalMs = socket.connected ? 20000 : 8000;
+      if (Date.now() - lastTickAt < targetIntervalMs) return;
+      lastTickAt = Date.now();
+      triggerRefresh();
     }, 4000);
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        lastTickAt = Date.now();
+        triggerRefresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
+      if (debounceTimer != null) window.clearTimeout(debounceTimer);
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       socket.off("whatsapp_inbox_update", onUpdate);
       socket.disconnect();
     };
   }, [
-    token,
+    sessionToken,
+    activeTab,
     canAccessWhatsapp,
+    permsLoading,
     selectedWaId,
     fetchConversations,
     fetchMessages,
