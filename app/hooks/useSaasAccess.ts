@@ -13,25 +13,32 @@ import {
 
 export function useSaasAccess() {
   const { canModule, canPermission, allowAll, loading: entitlementsLoading } = useCan();
-  const { entitlements } = useEntitlements();
+  const { entitlements, failed: entitlementsFailed } = useEntitlements();
   const legacy = useUserPermissions();
   const legacyScoped = entitlements.legacyScoped === true;
+  // Enquanto entitlements carrega/falha, DENY_ALL temporário trava o WhatsApp.
+  // Fail-open para UEP legado — a API continua autorizando de verdade.
+  const useLegacyFallback = entitlementsLoading || entitlementsFailed;
 
-  const resolveModule = (moduleKey: string, legacyAllowed: boolean) =>
-    resolveSaasModuleAccess(moduleKey, legacyAllowed, {
+  const resolveModule = (moduleKey: string, legacyAllowed: boolean) => {
+    if (useLegacyFallback) return legacyAllowed;
+    return resolveSaasModuleAccess(moduleKey, legacyAllowed, {
       allowAll,
       legacyScoped,
       canModule,
       canPermission,
     });
+  };
 
-  const resolvePermission = (permissionKey: string, legacyAllowed: boolean) =>
-    resolveSaasPermissionAccess(permissionKey, legacyAllowed, {
+  const resolvePermission = (permissionKey: string, legacyAllowed: boolean) => {
+    if (useLegacyFallback) return legacyAllowed;
+    return resolveSaasPermissionAccess(permissionKey, legacyAllowed, {
       allowAll,
       legacyScoped,
       canPermission,
       canModule,
     });
+  };
 
   const isOrgAccountAdmin =
     entitlements.allowAll ||

@@ -33,6 +33,7 @@ import { getApiUrl } from "@/app/config/api";
 import { getPublicSocketUrl } from "@/lib/publicApiUrl";
 import { useAppContext } from "@/app/context/AppContext";
 import { useSaasAccess } from "@/app/hooks/useSaasAccess";
+import { readAuthToken } from "@/app/utils/readAuthToken";
 import { establishmentsForModule } from "@/app/utils/establishmentModuleAccess";
 import EstablishmentTrainingPanel from "@/app/components/admin/EstablishmentTrainingPanel";
 import AiConfigPanel from "@/app/components/admin/AiConfigPanel";
@@ -842,6 +843,7 @@ function AdminWhatsappPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { token, establishments } = useAppContext();
+  const sessionToken = token || (typeof window !== "undefined" ? readAuthToken() : "");
   const {
     isLoading: permsLoading,
     canAccessWhatsapp,
@@ -1027,9 +1029,12 @@ function AdminWhatsappPageContent() {
     isWhatsappHighlineOnlyUser,
   ]);
 
+  // Durante o load do AppContext, libera o inbox com sessão — senão a tela
+  // fica vazia enquanto mensagens já estão no banco.
+  const whatsappUiAllowed = canAccessWhatsapp || (permsLoading && !!sessionToken);
   const showWhatsappArea =
-    canAccessWhatsapp && activeTab !== "treinamento" && activeTab !== "config-ia";
-  const showWhatsappInbox = canAccessWhatsapp && activeTab === "atendimento";
+    whatsappUiAllowed && activeTab !== "treinamento" && activeTab !== "config-ia";
+  const showWhatsappInbox = whatsappUiAllowed && activeTab === "atendimento";
 
   const selectTab = useCallback(
     (tab: WhatsappAdminTab) => {
@@ -1158,9 +1163,9 @@ function AdminWhatsappPageContent() {
 
   const authHeaders = useMemo(() => {
     const h: Record<string, string> = { "Content-Type": "application/json" };
-    if (token) h.Authorization = `Bearer ${token}`;
+    if (sessionToken) h.Authorization = `Bearer ${sessionToken}`;
     return h;
-  }, [token]);
+  }, [sessionToken]);
 
   const fetchConversations = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
@@ -1414,24 +1419,28 @@ function AdminWhatsappPageContent() {
   }, [authHeaders, contactEstablishmentId, reportEndDate, reportStartDate, token]);
 
   useEffect(() => {
-    if (!token || !canAccessWhatsapp) return;
+    if (!sessionToken) return;
+    if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
     fetchConversations();
-  }, [token, canAccessWhatsapp, fetchConversations]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, fetchConversations]);
 
   useEffect(() => {
-    if (!token || !canAccessWhatsapp) return;
+    if (!sessionToken) return;
+    if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
     fetchContacts();
-  }, [token, canAccessWhatsapp, fetchContacts]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, fetchContacts]);
 
   useEffect(() => {
-    if (!token || !canAccessWhatsapp) return;
+    if (!sessionToken) return;
+    if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
     fetchCampaigns();
-  }, [token, canAccessWhatsapp, fetchCampaigns]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, fetchCampaigns]);
 
   useEffect(() => {
-    if (!token || !canAccessWhatsapp || batchCampaignId === "") return;
+    if (!sessionToken || batchCampaignId === "") return;
+    if (!canAccessWhatsapp && !(permsLoading && sessionToken)) return;
     fetchCampaignBatches();
-  }, [token, canAccessWhatsapp, batchCampaignId, fetchCampaignBatches]);
+  }, [sessionToken, canAccessWhatsapp, permsLoading, batchCampaignId, fetchCampaignBatches]);
 
   useEffect(() => {
     if (!token || !canAccessWhatsapp) return;
@@ -2926,7 +2935,9 @@ function AdminWhatsappPageContent() {
     />
   );
 
-  if (permsLoading) {
+  // Com sessão, não trava o inbox esperando AppContext/entitlements —
+  // conversas já estão no banco via webhook.
+  if (permsLoading && !sessionToken) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center text-gray-600">
         Carregando…
@@ -2934,7 +2945,7 @@ function AdminWhatsappPageContent() {
     );
   }
 
-  if (!canAccessWhatsapp && !canAccessIaTraining) {
+  if (!permsLoading && !canAccessWhatsapp && !canAccessIaTraining) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center text-gray-600 p-6 text-center">
         Você não tem permissão para acessar o Atendimento.

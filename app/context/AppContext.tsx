@@ -97,7 +97,7 @@ interface AppContextValue {
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
-const GLOBAL_FETCH_TIMEOUT_MS = 45000;
+const GLOBAL_FETCH_TIMEOUT_MS = 12000;
 
 function readCookie(name: string): string {
   if (typeof document === "undefined") return "";

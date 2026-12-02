@@ -113,7 +113,6 @@ export default function DashboardLayout({
   const { role: userRole, userEmail, isLoading } = useAppContext();
   const {
     entitlements,
-    failed: entitlementsFailed,
     unauthorized: sessionExpired,
   } = useEntitlements();
   const [cookieRole, setCookieRole] = useState("");
@@ -579,6 +578,11 @@ export default function DashboardLayout({
     hasStoredAuth,
   ]);
 
+  useEffect(() => {
+    if (!sessionExpired) return;
+    window.location.href = "/login";
+  }, [sessionExpired]);
+
   if (
     !isLoading &&
     !entitlementsLoading &&
@@ -591,11 +595,10 @@ export default function DashboardLayout({
     return null;
   }
 
-  // Com sessão salva, NÃO bloquear o shell por entitlements lentos/timeout —
-  // isso tirava o Atendimento do ar em produção (Carregando... eterno).
+  // Nunca trava o Atendimento por entitlements lentos/falhos — mensagens
+  // continuam chegando no webhook; o shell precisa abrir com fallback legado.
   const showBlockingLoader =
     !clientSessionReady ||
-    sessionExpired ||
     ((isLoading || isLoadingPerms || !roleResolved) &&
       navLinks.length === 0 &&
       !isStaffUser &&
@@ -606,27 +609,6 @@ export default function DashboardLayout({
       <div className="flex min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 items-center justify-center">
         <AdminMenuRecovery />
         <div className="text-white text-xl">Carregando...</div>
-      </div>
-    );
-  }
-
-  if (entitlementsFailed && !isSuperAdmin) {
-    return (
-      <div className="flex min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 items-center justify-center p-6">
-        <AdminMenuRecovery />
-        <div className="max-w-md text-center text-white">
-          <p className="text-xl font-semibold">Não foi possível carregar suas permissões</p>
-          <p className="mt-2 text-sm text-gray-300">
-            A API demorou ou falhou. Atualize a página; se continuar, o banco pode estar sobrecarregado.
-          </p>
-          <button
-            type="button"
-            className="mt-4 rounded-lg bg-yellow-500 px-4 py-2 text-sm font-semibold text-gray-900"
-            onClick={() => window.location.reload()}
-          >
-            Tentar de novo
-          </button>
-        </div>
       </div>
     );
   }

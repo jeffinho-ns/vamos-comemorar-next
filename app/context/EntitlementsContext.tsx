@@ -189,7 +189,9 @@ export function EntitlementsProvider({ children }: { children: ReactNode }) {
           if (stale()) return;
           continue;
         }
-        setEntitlements(readSuperAdminFromCookie() ? ALLOW_ALL : DENY_ALL);
+        // Fail-open: não deixa DENY_ALL travar o Atendimento quando a API timeouta.
+        // O layout/useSaasAccess caem no UEP legado; a API segue autorizando de verdade.
+        setEntitlements(ALLOW_ALL);
         setFailed(!readSuperAdminFromCookie());
       } finally {
         window.clearTimeout(timer);
