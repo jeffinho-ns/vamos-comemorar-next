@@ -428,8 +428,10 @@ function conversationMatchesInboxFilter(
   filter: InboxEstablishmentFilter,
 ): boolean {
   if (filter === "all") return true;
-  if (filter === "unassigned") return !conversation.establishment_id;
-  return conversation.establishment_id === filter;
+  if (filter === "unassigned") {
+    return conversation.establishment_id == null;
+  }
+  return Number(conversation.establishment_id) === Number(filter);
 }
 
 function handoffActive(until: string | null | undefined): boolean {
@@ -1000,9 +1002,18 @@ function AdminWhatsappPageContent() {
   const [openInboxDays, setOpenInboxDays] = useState<Set<string>>(() => new Set());
   const inboxDayOpenInitialized = useRef(false);
   const inboxListScrollRef = useRef<HTMLDivElement>(null);
+  const conversationsFetchAbortRef = useRef<AbortController | null>(null);
   const applyInboxQueueFilter = useCallback((next: InboxQueueFilter) => {
     setInboxSearch("");
     setInboxQueueFilter(next);
+    setOpenInboxDays(new Set());
+    inboxDayOpenInitialized.current = false;
+    inboxListScrollRef.current?.scrollTo({ top: 0 });
+  }, []);
+  const applyInboxEstablishmentFilter = useCallback((next: InboxEstablishmentFilter) => {
+    setInboxEstablishmentFilter(next);
+    setOpenInboxDays(new Set());
+    inboxDayOpenInitialized.current = false;
     inboxListScrollRef.current?.scrollTo({ top: 0 });
   }, []);
   const toggleInboxDay = useCallback((key: string) => {
@@ -1182,6 +1193,9 @@ function AdminWhatsappPageContent() {
     if (!silent) setLoadingList(true);
     // Poll silencioso não pode apagar erro de envio — senão a atendente não vê a falha.
     if (!silent) setError(null);
+    conversationsFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    conversationsFetchAbortRef.current = controller;
     try {
       const params = new URLSearchParams();
       params.set("limit", "1000");
@@ -1195,6 +1209,7 @@ function AdminWhatsappPageContent() {
         `${API_URL}/api/admin/whatsapp/conversations${query ? `?${query}` : ""}`,
         {
           headers: authHeaders,
+          signal: controller.signal,
         },
       );
       if (!res.ok) {
@@ -1211,15 +1226,18 @@ function AdminWhatsappPageContent() {
         throw new Error(readWhatsappApiError(j, res.status));
       }
       const data = await res.json();
+      if (controller.signal.aborted) return;
       setConversations(data.conversations || []);
       setInboxListMeta(data.meta || null);
       } catch (e) {
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        if (e instanceof Error && e.name === "AbortError") return;
         const message = e instanceof Error ? e.message : "Falha ao carregar conversas";
         if (!silent || /Sessão expirada|token inválido/i.test(message)) {
           setError(message);
         }
       } finally {
-        if (!silent) setLoadingList(false);
+        if (!silent && !controller.signal.aborted) setLoadingList(false);
       }
     }, [authHeaders, inboxEstablishmentFilter]);
 
@@ -2615,17 +2633,19 @@ function AdminWhatsappPageContent() {
   ]);
 
   const filteredInboxConversations = useMemo(() => {
-    const allowedIds = new Set(establishmentFilterOptions.map((opt) => opt.id));
+    const allowedIds = new Set(
+      establishmentFilterOptions.map((opt) => Number(opt.id)),
+    );
     let scoped = conversations;
     if (isWhatsappHighlineOnlyUser) {
       scoped = conversations.filter(
-        (c) => c.establishment_id === highlineEstablishmentId,
+        (c) => Number(c.establishment_id) === Number(highlineEstablishmentId),
       );
     } else if (allowedIds.size > 0) {
-      scoped = conversations.filter(
-        (c) =>
-          c.establishment_id == null || allowedIds.has(c.establishment_id),
-      );
+      scoped = conversations.filter((c) => {
+        if (c.establishment_id == null) return true;
+        return allowedIds.has(Number(c.establishment_id));
+      });
     }
     return scoped.filter((c) =>
       conversationMatchesInboxFilter(c, inboxEstablishmentFilter),
@@ -2924,7 +2944,7 @@ function AdminWhatsappPageContent() {
 
   const renderInboxRow = (c: ConversationRow) => (
     <InboxConversationRow
-      key={c.wa_id}
+      key={`${c.establishment_id ?? "none"}:${c.wa_id}`}
       conversation={c}
       active={c.wa_id === selectedWaId}
       isHumanHandoff={handoffActive(c.human_takeover_until)}
@@ -3324,7 +3344,7 @@ function AdminWhatsappPageContent() {
                     <button
                       key={String(tab.key)}
                       type="button"
-                      onClick={() => setInboxEstablishmentFilter(tab.key)}
+                      onClick={() => applyInboxEstablishmentFilter(tab.key)}
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap ${
                         isActive ? tab.theme.tabActive : "wa-filter-chip"
                       }`}
@@ -3360,7 +3380,11 @@ function AdminWhatsappPageContent() {
                     }`}
             </p>
           </div>
-          <div ref={inboxListScrollRef} className="overflow-y-auto flex-1 min-h-0">
+          <div
+            key={`lista-${String(inboxEstablishmentFilter)}-${inboxQueueFilter}`}
+            ref={inboxListScrollRef}
+            className="overflow-y-auto flex-1 min-h-0"
+          >
             {conversations.length === 0 && !loadingList && (
               <p className="p-4 text-sm text-gray-500">
                 Nenhuma conversa ainda. Envie uma mensagem para o número
