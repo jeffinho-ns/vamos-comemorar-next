@@ -134,7 +134,7 @@ export default function InfoTab({
       <div className="flex items-start justify-between gap-3">
         <SectionHeader
           title="Informações adicionais"
-          description="Fatos oficiais da casa (horários, entrada, aniversário, bolo, cardápio, endereço, áreas). Escreva apenas informações para o cliente (1–3 frases). Regras de postura e condução da IA ficam na aba Identidade → Regras da Casa."
+          description="Fatos oficiais da casa (horários, entrada, aniversário, bolo, cardápio, endereço, áreas). Respostas curtas e diretas podem ser respondidas direto; informações por dia, condicionais ou detalhadas são usadas pela SOL como referência para formular uma resposta natural ao cliente."
         />
         <div className="flex shrink-0 gap-2">
           <button

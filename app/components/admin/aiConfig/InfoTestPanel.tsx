@@ -25,6 +25,7 @@ type ChatMessage = {
   readFocus?: boolean;
   verbatim?: boolean;
   instruction?: boolean;
+  reference?: boolean;
 };
 
 const FILTERS = [
@@ -187,6 +188,7 @@ export default function InfoTestPanel({
           readFocus: Boolean(json.data?.readFocus),
           verbatim: Boolean(json.data?.verbatim),
           instruction: Boolean(json.data?.instruction),
+          reference: Boolean(json.data?.reference),
         },
       ]);
     } catch (err) {
@@ -279,9 +281,11 @@ export default function InfoTestPanel({
                       <p className="mt-1 px-1 text-[10px] leading-snug text-gray-600">
                         {message.instruction
                           ? 'A SOL leu a ficha e seguiu a orientação. '
-                          : message.verbatim
-                            ? 'Texto da ficha desta casa. '
-                            : ''}
+                          : message.reference
+                            ? 'A SOL usou a ficha como informação de referência e formulou a resposta. '
+                            : message.verbatim
+                              ? 'Resposta direta da ficha desta casa. '
+                              : ''}
                         {message.sources?.length
                           ? `Fichas lidas: ${message.sources.map((topic) => formatFaqTopicLabel(topic)).join(', ')}`
                           : 'Nenhuma ficha da base entrou nesta resposta.'}
