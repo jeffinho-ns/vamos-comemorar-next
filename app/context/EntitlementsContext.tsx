@@ -90,8 +90,8 @@ const EntitlementsContext = createContext<EntitlementsContextValue>({
   refresh: async () => {},
 });
 
-const ENTITLEMENTS_TIMEOUT_MS = 10000;
-const ENTITLEMENTS_ATTEMPTS = 2;
+const ENTITLEMENTS_TIMEOUT_MS = 6000;
+const ENTITLEMENTS_ATTEMPTS = 1;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));

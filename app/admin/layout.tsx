@@ -591,13 +591,12 @@ export default function DashboardLayout({
     return null;
   }
 
-  // entitlementsFailed NÃO pode travar o admin em "Carregando..." eterno —
-  // senão o atendimento some em produção quando /me/entitlements dá timeout.
+  // Com sessão salva, NÃO bloquear o shell por entitlements lentos/timeout —
+  // isso tirava o Atendimento do ar em produção (Carregando... eterno).
   const showBlockingLoader =
     !clientSessionReady ||
     sessionExpired ||
-    (hasStoredAuth && !isSuperAdmin && entitlementsLoading) ||
-    ((isLoading || isLoadingPerms || entitlementsLoading || !roleResolved) &&
+    ((isLoading || isLoadingPerms || !roleResolved) &&
       navLinks.length === 0 &&
       !isStaffUser &&
       !hasStoredAuth);
