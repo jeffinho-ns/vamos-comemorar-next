@@ -566,12 +566,94 @@ function sortConversationsForInbox(rows: ConversationRow[]): ConversationRow[] {
   });
 }
 
-/** Dentro do mesmo dia: não lidas / novas primeiro, depois horário. */
+/** Dentro do mesmo dia: horário primeiro — a última mensagem fica no topo. */
 function sortConversationsWithinDay(rows: ConversationRow[]): ConversationRow[] {
   return [...rows].sort((a, b) => {
+    const ta = conversationSortTimestamp(a);
+    const tb = conversationSortTimestamp(b);
+    if (ta !== tb) return tb - ta;
     const pa = inboxRowSortPriority(resolveInboxRowVisual(a));
     const pb = inboxRowSortPriority(resolveInboxRowVisual(b));
-    if (pa !== pb) return pa - pb;
+    return pa - pb;
+  });
+}
+
+function normalizeInboxSearchText(value: string | null | undefined): string {
+  return (value || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function waIdSearchDigits(waId: string | null | undefined): string {
+  return digitsOnly(String(waId || "").replace(/^ig:/i, ""));
+}
+
+function stripBrazilCountryCode(digits: string): string {
+  if (digits.startsWith("55") && digits.length >= 12) return digits.slice(2);
+  return digits;
+}
+
+/** Compara telefone com DDD, com ou sem 55, e pelos últimos dígitos. */
+function phoneMatchesInboxQuery(
+  waId: string | null | undefined,
+  digitsQuery: string,
+): boolean {
+  if (!digitsQuery) return false;
+  const phone = waIdSearchDigits(waId);
+  if (!phone) return false;
+  if (phone.includes(digitsQuery)) return true;
+  const phoneLocal = stripBrazilCountryCode(phone);
+  const queryLocal = stripBrazilCountryCode(digitsQuery);
+  if (phoneLocal.includes(queryLocal) || queryLocal.includes(phoneLocal)) {
+    return true;
+  }
+  if (queryLocal.length >= 8 && (phoneLocal.endsWith(queryLocal) || phone.endsWith(queryLocal))) {
+    return true;
+  }
+  return false;
+}
+
+function isMostlyDigitInboxQuery(query: string, digitsQuery: string): boolean {
+  const compact = query.trim().replace(/[\s()+.-]/g, "");
+  return digitsQuery.length >= 4 && compact.length > 0 && digitsQuery.length >= compact.length * 0.6;
+}
+
+/** null = não entra no resultado da busca. Quanto menor o score, mais no topo. */
+function inboxSearchScore(conversation: ConversationRow, query: string): number | null {
+  const nq = normalizeInboxSearchText(query);
+  const digitsQuery = digitsOnly(query);
+  if (isMostlyDigitInboxQuery(query, digitsQuery)) {
+    if (!phoneMatchesInboxQuery(conversation.wa_id, digitsQuery)) return null;
+    const phone = waIdSearchDigits(conversation.wa_id);
+    const phoneLocal = stripBrazilCountryCode(phone);
+    const queryLocal = stripBrazilCountryCode(digitsQuery);
+    if (
+      phone === digitsQuery ||
+      phone === `55${digitsQuery}` ||
+      phoneLocal === queryLocal ||
+      phone.endsWith(digitsQuery) ||
+      phoneLocal.endsWith(queryLocal)
+    ) {
+      return 0;
+    }
+    return 1;
+  }
+  if (normalizeInboxSearchText(conversation.contact_name).includes(nq)) return 2;
+  if (digitsQuery && phoneMatchesInboxQuery(conversation.wa_id, digitsQuery)) return 1;
+  if (normalizeInboxSearchText(conversation.last_body).includes(nq)) return 3;
+  if (isInstagramConversation(conversation) && nq.includes("instagram")) return 4;
+  return null;
+}
+
+function sortInboxSearchResults(
+  rows: ConversationRow[],
+  query: string,
+): ConversationRow[] {
+  return [...rows].sort((a, b) => {
+    const sa = inboxSearchScore(a, query) ?? 99;
+    const sb = inboxSearchScore(b, query) ?? 99;
+    if (sa !== sb) return sa - sb;
     return conversationSortTimestamp(b) - conversationSortTimestamp(a);
   });
 }
@@ -664,7 +746,8 @@ function buildInboxDayGroups(rows: ConversationRow[]): InboxDayGroup[] {
   const dayMap = new Map<string, ConversationRow[]>();
 
   for (const c of rows) {
-    const key = saoPauloDateKey(c.last_message_at || c.updated_at) || todayKey || "unknown";
+    let key = saoPauloDateKey(c.last_message_at || c.updated_at) || todayKey || "unknown";
+    if (todayKey && key !== "unknown" && key > todayKey) key = todayKey;
     const list = dayMap.get(key);
     if (list) list.push(c);
     else dayMap.set(key, [c]);
@@ -705,7 +788,11 @@ function buildInboxDayGroups(rows: ConversationRow[]): InboxDayGroup[] {
         defaultOpen,
       };
     })
-    .sort((a, b) => b.sortValue - a.sortValue);
+    .sort((a, b) => {
+      if (todayKey && a.key === todayKey) return -1;
+      if (todayKey && b.key === todayKey) return 1;
+      return b.sortValue - a.sortValue;
+    });
 }
 
 function renderWhatsappBody(body: string) {
@@ -937,9 +1024,10 @@ function AdminWhatsappPageContent() {
     useState<InboxEstablishmentFilter>(
       isWhatsappHighlineOnlyUser ? highlineEstablishmentId : "all",
     );
-  const [inboxQueueFilter, setInboxQueueFilter] = useState<InboxQueueFilter>("all");
+  const [inboxQueueFilter, setInboxQueueFilter] = useState<InboxQueueFilter>("today");
   const [openInboxDays, setOpenInboxDays] = useState<Set<string>>(() => new Set());
   const inboxDayOpenInitialized = useRef(false);
+  const inboxListScrollRef = useRef<HTMLDivElement>(null);
   const toggleInboxDay = useCallback((key: string) => {
     setOpenInboxDays((prev) => {
       const next = new Set(prev);
@@ -2578,38 +2666,27 @@ function AdminWhatsappPageContent() {
     const query = inboxSearch.trim();
     const todayKey = saoPauloDateKey(new Date().toISOString());
     let rows = filteredInboxConversations;
-    if (inboxQueueFilter === "attention") {
-      rows = rows.filter((c) => conversationNeedsAttention(c));
-    } else if (inboxQueueFilter === "today") {
-      rows = rows.filter(
-        (c) => saoPauloDateKey(c.last_message_at || c.updated_at) === todayKey,
-      );
-    } else if (inboxQueueFilter === "unread") {
-      rows = rows.filter(
-        (c) => Boolean(c.has_unread) || Boolean(c.never_opened_by_me),
-      );
-    } else if (inboxQueueFilter === "human") {
-      rows = rows.filter((c) => handoffActive(c.human_takeover_until));
-    } else if (inboxQueueFilter === "ai") {
-      rows = rows.filter((c) => !handoffActive(c.human_takeover_until));
+    // Na busca, ignora Novas/Humano/Hoje — senão as não lidas ficam grudadas e o número some.
+    if (!query) {
+      if (inboxQueueFilter === "attention") {
+        rows = rows.filter((c) => conversationNeedsAttention(c));
+      } else if (inboxQueueFilter === "today") {
+        rows = rows.filter(
+          (c) => saoPauloDateKey(c.last_message_at || c.updated_at) === todayKey,
+        );
+      } else if (inboxQueueFilter === "unread") {
+        rows = rows.filter(
+          (c) => Boolean(c.has_unread) || Boolean(c.never_opened_by_me),
+        );
+      } else if (inboxQueueFilter === "human") {
+        rows = rows.filter((c) => handoffActive(c.human_takeover_until));
+      } else if (inboxQueueFilter === "ai") {
+        rows = rows.filter((c) => !handoffActive(c.human_takeover_until));
+      }
+      return sortConversationsForInbox(rows);
     }
-    if (query) {
-      const norm = (value: string | null | undefined) =>
-        (value || "")
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "");
-      const nq = norm(query);
-      const digitsQuery = query.replace(/\D/g, "");
-      rows = rows.filter((c) => {
-        if (norm(c.contact_name).includes(nq)) return true;
-        if (norm(c.last_body).includes(nq)) return true;
-        if (isInstagramConversation(c) && nq.includes("instagram")) return true;
-        if (digitsQuery && (c.wa_id || "").includes(digitsQuery)) return true;
-        return false;
-      });
-    }
-    return sortConversationsForInbox(rows);
+    rows = rows.filter((c) => inboxSearchScore(c, query) != null);
+    return sortInboxSearchResults(rows, query);
   }, [filteredInboxConversations, inboxSearch, inboxQueueFilter]);
 
   const inboxAttentionStats = useMemo(() => {
@@ -2654,6 +2731,10 @@ function AdminWhatsappPageContent() {
     () => buildInboxDayGroups(visibleInboxConversations),
     [visibleInboxConversations],
   );
+
+  useEffect(() => {
+    inboxListScrollRef.current?.scrollTo({ top: 0 });
+  }, [inboxSearch, inboxQueueFilter, inboxEstablishmentFilter]);
 
   useEffect(() => {
     if (inboxDayGroups.length === 0) return;
@@ -3289,7 +3370,7 @@ function AdminWhatsappPageContent() {
                     }`}
             </p>
           </div>
-          <div className="overflow-y-auto flex-1 min-h-0">
+          <div ref={inboxListScrollRef} className="overflow-y-auto flex-1 min-h-0">
             {conversations.length === 0 && !loadingList && (
               <p className="p-4 text-sm text-gray-500">
                 Nenhuma conversa ainda. Envie uma mensagem para o número
@@ -3356,7 +3437,7 @@ function AdminWhatsappPageContent() {
                           <button
                             type="button"
                             onClick={() => toggleInboxDay(day.key)}
-                            className={`sticky top-0 z-10 flex w-full items-center justify-between gap-2 px-3 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors ${headerClass}`}
+                            className={`${isToday ? "sticky top-0 z-10" : ""} flex w-full items-center justify-between gap-2 px-3 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors ${headerClass}`}
                           >
                             <span className="flex flex-wrap items-center gap-1.5">
                               {open ? (
