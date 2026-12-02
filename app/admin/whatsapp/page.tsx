@@ -979,6 +979,8 @@ function AdminWhatsappPageContent() {
   const inboxDayOpenInitialized = useRef(false);
   const inboxListScrollRef = useRef<HTMLDivElement>(null);
   const conversationsFetchAbortRef = useRef<AbortController | null>(null);
+  const conversationsFetchInFlightRef = useRef(false);
+  const [inboxFetchLimit, setInboxFetchLimit] = useState(250);
   const applyInboxQueueFilter = useCallback((next: InboxQueueFilter) => {
     setInboxSearch("");
     setInboxQueueFilter(next);
@@ -1167,17 +1169,22 @@ function AdminWhatsappPageContent() {
     return h;
   }, [sessionToken]);
 
-  const fetchConversations = useCallback(async (options?: { silent?: boolean }) => {
+  const fetchConversations = useCallback(async (options?: { silent?: boolean; limitOverride?: number }) => {
     const silent = options?.silent === true;
+    if (silent && conversationsFetchInFlightRef.current) {
+      return;
+    }
     if (!silent) setLoadingList(true);
     // Poll silencioso não pode apagar erro de envio — senão a atendente não vê a falha.
     if (!silent) setError(null);
     conversationsFetchAbortRef.current?.abort();
     const controller = new AbortController();
     conversationsFetchAbortRef.current = controller;
+    conversationsFetchInFlightRef.current = true;
     try {
+      const effectiveLimit = options?.limitOverride ?? inboxFetchLimit;
       const params = new URLSearchParams();
-      params.set("limit", silent ? "350" : "1000");
+      params.set("limit", String(effectiveLimit));
       if (inboxEstablishmentFilter === "unassigned") {
         params.set("establishment_id", "unassigned");
       } else if (inboxEstablishmentFilter !== "all") {
@@ -1216,9 +1223,12 @@ function AdminWhatsappPageContent() {
           setError(message);
         }
       } finally {
+        if (conversationsFetchAbortRef.current === controller) {
+          conversationsFetchInFlightRef.current = false;
+        }
         if (!silent && !controller.signal.aborted) setLoadingList(false);
       }
-    }, [authHeaders, inboxEstablishmentFilter]);
+    }, [authHeaders, inboxEstablishmentFilter, inboxFetchLimit]);
 
   const fetchMessages = useCallback(
     async (waId: string, options?: { silent?: boolean }) => {
@@ -1227,7 +1237,7 @@ function AdminWhatsappPageContent() {
       // Poll silencioso não pode apagar erro de envio — senão a atendente não vê a falha.
       if (!silent) setError(null);
       try {
-        const msgLimit = silent ? 200 : 500;
+        const msgLimit = silent ? 120 : 250;
         const res = await fetch(
           `${API_URL}/api/admin/whatsapp/conversations/${encodeURIComponent(waId)}/messages?limit=${msgLimit}`,
           { headers: authHeaders },
@@ -3545,6 +3555,20 @@ function AdminWhatsappPageContent() {
                       </Fragment>
                     );
                   })}
+                  {inboxListMeta?.truncated && inboxFetchLimit < 1000 ? (
+                    <div className="p-3 text-center border-t border-gray-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.min(1000, inboxFetchLimit + 250);
+                          setInboxFetchLimit(next);
+                        }}
+                        className="wa-filter-chip rounded-full px-3 py-1.5 text-xs font-medium"
+                      >
+                        Carregar mais conversas ({inboxListMeta.returned} de {inboxListMeta.total})
+                      </button>
+                    </div>
+                  ) : null}
                 </>
               )}
           </div>

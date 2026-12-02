@@ -951,6 +951,8 @@ export default function RestaurantReservationsPage() {
     // Os dados serão carregados automaticamente pelo useEffect
   };
 
+  const loadDataInFlightRef = useRef<number | null>(null);
+
   const loadEstablishmentData = useCallback(async () => {
     if (!selectedEstablishment) {
       console.warn(
@@ -959,14 +961,12 @@ export default function RestaurantReservationsPage() {
       return;
     }
 
-    console.log(
-      `🔄 [RESTAURANT RESERVATIONS] loadEstablishmentData iniciado para: ${selectedEstablishment.id} - ${selectedEstablishment.name}`,
-    );
+    const estId = Number(selectedEstablishment.id);
+    if (loadDataInFlightRef.current === estId) {
+      return;
+    }
 
-    // ### INÍCIO DA CORREÇÃO ###
-    // Pega o token de autenticação no início da função
     const token = localStorage.getItem("authToken");
-
     if (!token) {
       console.error(
         `❌ [RESTAURANT RESERVATIONS] Token de autenticação não encontrado`,
@@ -974,154 +974,158 @@ export default function RestaurantReservationsPage() {
       return;
     }
 
-    // Cria um objeto de cabeçalhos para ser reutilizado em todas as chamadas
+    loadDataInFlightRef.current = estId;
+
     const authHeaders = {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     };
-    // ### FIM DA CORREÇÃO ###
 
     try {
-      // 1. Carregar Áreas (com autenticação)
-      const areasResponse = await fetch(
-        `${API_URL}/api/restaurant-areas?establishment_id=${selectedEstablishment.id}`,
+      const areasTask = fetch(
+        `${API_URL}/api/restaurant-areas?establishment_id=${estId}`,
         { headers: authHeaders },
-      );
-      if (areasResponse.ok) {
-        const areasData = await areasResponse.json();
-        setAreas(areasData.areas || []);
-      } else {
-        console.error("Erro ao carregar áreas:", areasResponse.statusText);
-        setAreas([]); // Fallback
-      }
-
-      // 2. Carregar TODOS os tipos de reservas (com autenticação)
-      try {
-        console.log(
-          "🔍 Buscando TODOS os tipos de reservas para o estabelecimento:",
-          selectedEstablishment.id,
-        );
-        setReservationsError(null);
-
-        const normalReservationsPromise = fetch(
-          `${API_URL}/api/restaurant-reservations?establishment_id=${selectedEstablishment.id}`,
-          { headers: authHeaders },
-        ).then(async (res) => {
-          const body = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(
-              body.error ||
-                body.message ||
-                `Erro ${res.status} ao carregar reservas`,
-            );
+      )
+        .then(async (areasResponse) => {
+          if (areasResponse.ok) {
+            const areasData = await areasResponse.json();
+            setAreas(areasData.areas || []);
+          } else {
+            console.error("Erro ao carregar áreas:", areasResponse.statusText);
+            setAreas([]);
           }
-          return body;
+        })
+        .catch((err) => {
+          console.error("Erro ao carregar áreas:", err);
+          setAreas([]);
         });
 
-        const largeReservationsPromise = fetch(
-          `${API_URL}/api/large-reservations?establishment_id=${selectedEstablishment.id}`,
-          { headers: authHeaders },
-        ).then(async (res) => {
-          const body = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(
-              body.error ||
-                body.message ||
-                `Erro ${res.status} ao carregar reservas grandes`,
-            );
-          }
-          return body;
-        });
+      const reservationsTask = (async () => {
+        try {
+          setReservationsError(null);
+          const normalReservationsPromise = fetch(
+            `${API_URL}/api/restaurant-reservations?establishment_id=${estId}`,
+            { headers: authHeaders },
+          ).then(async (res) => {
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(
+                body.error ||
+                  body.message ||
+                  `Erro ${res.status} ao carregar reservas`,
+              );
+            }
+            return body;
+          });
 
-        const [normalData, largeData] = await Promise.all([
-          normalReservationsPromise,
-          largeReservationsPromise,
-        ]);
+          const largeReservationsPromise = fetch(
+            `${API_URL}/api/large-reservations?establishment_id=${estId}`,
+            { headers: authHeaders },
+          ).then(async (res) => {
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(
+                body.error ||
+                  body.message ||
+                  `Erro ${res.status} ao carregar reservas grandes`,
+              );
+            }
+            return body;
+          });
 
-        const allReservations = [
-          ...(normalData.reservations || []).map((r: Record<string, unknown>) =>
-            mapLoadedReservation(r, "restaurant"),
-          ),
-          ...(largeData.reservations || []).map((r: Record<string, unknown>) =>
-            mapLoadedReservation(r, "large"),
-          ),
-        ];
+          const [normalData, largeData] = await Promise.all([
+            normalReservationsPromise,
+            largeReservationsPromise,
+          ]);
 
-        console.log(
-          `✅ Total de reservas carregadas: ${allReservations.length} (Normais: ${normalData.reservations?.length || 0}, Grandes: ${largeData.reservations?.length || 0})`,
-        );
-        setReservations(allReservations);
-      } catch (e) {
-        const message =
-          e instanceof Error ? e.message : "Erro ao carregar reservas";
-        console.error("❌ Erro ao carregar um ou mais tipos de reservas:", e);
-        setReservationsError(message);
-        setReservations([]);
-      }
+          const allReservations = [
+            ...(normalData.reservations || []).map((r: Record<string, unknown>) =>
+              mapLoadedReservation(r, "restaurant"),
+            ),
+            ...(largeData.reservations || []).map((r: Record<string, unknown>) =>
+              mapLoadedReservation(r, "large"),
+            ),
+          ];
+          setReservations(allReservations);
+        } catch (e) {
+          const message =
+            e instanceof Error ? e.message : "Erro ao carregar reservas";
+          console.error("❌ Erro ao carregar um ou mais tipos de reservas:", e);
+          setReservationsError(message);
+          setReservations([]);
+        }
+      })();
 
-      // 3. Carregar Walk-ins (com autenticação)
-      const walkInsResponse = await fetch(`${API_URL}/api/walk-ins`, {
+      const walkInsTask = fetch(`${API_URL}/api/walk-ins`, {
         headers: authHeaders,
-      });
-      if (walkInsResponse.ok) {
-        const walkInsData = await walkInsResponse.json();
-        setWalkIns(walkInsData.walkIns || []);
-      } else {
-        console.error("Erro ao carregar walk-ins:", walkInsResponse.statusText);
-        setWalkIns([]);
-      }
+      })
+        .then(async (walkInsResponse) => {
+          if (walkInsResponse.ok) {
+            const walkInsData = await walkInsResponse.json();
+            setWalkIns(walkInsData.walkIns || []);
+          } else {
+            console.error("Erro ao carregar walk-ins:", walkInsResponse.statusText);
+            setWalkIns([]);
+          }
+        })
+        .catch((err) => {
+          console.error("Erro ao carregar walk-ins:", err);
+          setWalkIns([]);
+        });
 
-      // 4. Carregar Waitlist (por estabelecimento — cada um tem sua própria fila)
       const waitlistUrl = new URL(`${API_URL}/api/waitlist`);
-      waitlistUrl.searchParams.set(
-        "establishment_id",
-        String(selectedEstablishment.id),
-      );
-      const waitlistResponse = await fetch(waitlistUrl.toString(), {
+      waitlistUrl.searchParams.set("establishment_id", String(estId));
+      const waitlistTask = fetch(waitlistUrl.toString(), {
         headers: authHeaders,
-      });
-      if (waitlistResponse.ok) {
-        const waitlistData = await waitlistResponse.json();
-        setWaitlist(
-          (waitlistData.waitlist || []).map((entry: WaitlistEntry) => ({
-            ...entry,
-            source: "waitlist" as const,
-            linked_reservation_id:
-              extractLinkedReservationId(entry.notes) ?? undefined,
-          })),
-        );
-      } else {
-        console.error(
-          "Erro ao carregar waitlist:",
-          waitlistResponse.statusText,
-        );
-        setWaitlist([]);
-      }
+      })
+        .then(async (waitlistResponse) => {
+          if (waitlistResponse.ok) {
+            const waitlistData = await waitlistResponse.json();
+            setWaitlist(
+              (waitlistData.waitlist || []).map((entry: WaitlistEntry) => ({
+                ...entry,
+                source: "waitlist" as const,
+                linked_reservation_id:
+                  extractLinkedReservationId(entry.notes) ?? undefined,
+              })),
+            );
+          } else {
+            console.error("Erro ao carregar waitlist:", waitlistResponse.statusText);
+            setWaitlist([]);
+          }
+        })
+        .catch((err) => {
+          console.error("Erro ao carregar waitlist:", err);
+          setWaitlist([]);
+        });
 
-      // 5. Guest Lists são carregadas separadamente pelo useEffect que monitora selectedMonth
-      // Removido daqui para evitar conflitos com o filtro de mês
+      const birthdayTask = BirthdayService.getBirthdayReservationsByEstablishment(
+        estId,
+      )
+        .then((birthdayData) => {
+          setBirthdayReservations(birthdayData);
+        })
+        .catch((error) => {
+          console.error("❌ Erro ao carregar reservas de aniversário:", error);
+          setBirthdayReservations([]);
+        });
 
-      // 6. Carregar Reservas de Aniversário
-      try {
-        console.log(
-          "🎂 Carregando reservas de aniversário para o estabelecimento:",
-          selectedEstablishment.id,
-        );
-        // Assumindo que BirthdayService internamente já lida com o token. Se não, a chamada precisa ser ajustada também.
-        const birthdayData =
-          await BirthdayService.getBirthdayReservationsByEstablishment(
-            selectedEstablishment.id,
-          );
-        setBirthdayReservations(birthdayData);
-      } catch (error) {
-        console.error("❌ Erro ao carregar reservas de aniversário:", error);
-        setBirthdayReservations([]);
-      }
+      await Promise.all([
+        areasTask,
+        reservationsTask,
+        walkInsTask,
+        waitlistTask,
+        birthdayTask,
+      ]);
     } catch (error) {
       console.error("Erro geral ao carregar dados do estabelecimento:", error);
       setReservations([]);
       setWalkIns([]);
       setWaitlist([]);
+    } finally {
+      if (loadDataInFlightRef.current === estId) {
+        loadDataInFlightRef.current = null;
+      }
     }
   }, [selectedEstablishment, API_URL]);
 
@@ -1134,52 +1138,34 @@ export default function RestaurantReservationsPage() {
   // Carregar dados imediatamente quando um estabelecimento é selecionado
   useEffect(() => {
     if (selectedEstablishment) {
-      if (loadEstablishmentData) {
-        console.log(
-          `🔄 [RESTAURANT RESERVATIONS] Estabelecimento selecionado detectado: ${selectedEstablishment.id} - ${selectedEstablishment.name}`,
-        );
-        console.log(
-          `🔄 [RESTAURANT RESERVATIONS] Iniciando carregamento de dados...`,
-        );
-        loadEstablishmentData();
-      } else {
-        console.warn(
-          `⚠️ [RESTAURANT RESERVATIONS] Estabelecimento selecionado mas loadEstablishmentData ainda não está disponível. Aguardando...`,
-        );
-      }
+      loadEstablishmentData();
     }
   }, [selectedEstablishment, loadEstablishmentData]);
 
-  // Efeito adicional para garantir carregamento quando loadEstablishmentData for criado
+  // Atualizar dados em tempo real apenas quando a aba estiver visível
   useEffect(() => {
-    if (selectedEstablishment && loadEstablishmentData && !loading) {
-      console.log(
-        `🔄 [RESTAURANT RESERVATIONS] loadEstablishmentData disponível, verificando se precisa carregar dados...`,
-      );
-      // Verificar se já há dados carregados (se não houver, carregar)
+    if (!selectedEstablishment) return undefined;
+    const interval = setInterval(() => {
       if (
-        reservations.length === 0 &&
-        walkIns.length === 0 &&
-        waitlist.length === 0
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
       ) {
-        console.log(
-          `🔄 [RESTAURANT RESERVATIONS] Nenhum dado carregado ainda, iniciando carregamento...`,
-        );
+        return;
+      }
+      loadEstablishmentData();
+    }, 30000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
         loadEstablishmentData();
       }
-    }
-  }, [loadEstablishmentData, loading]);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
-  // Atualizar dados em tempo real
-  useEffect(() => {
-    if (selectedEstablishment) {
-      const interval = setInterval(() => {
-        loadEstablishmentData();
-      }, 30000); // Atualizar a cada 30 segundos
-
-      return () => clearInterval(interval);
-    }
-    return undefined;
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [selectedEstablishment, loadEstablishmentData]);
 
   // Handlers para Reservas
