@@ -14,6 +14,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { io } from "socket.io-client";
 import {
   MdArrowBack,
+  MdCampaign,
   MdChat,
   MdChevronRight,
   MdClose,
@@ -453,7 +454,8 @@ type InboxQueueFilter =
   | "today"
   | "unread"
   | "human"
-  | "ai";
+  | "ai"
+  | "campaign";
 
 const CAMPAIGN_INTENTS = new Set(["CAMPAIGN_SEND", "CAMPAIGN_BATCH"]);
 const AI_ACTIVE_INTENTS = new Set([
@@ -463,6 +465,21 @@ const AI_ACTIVE_INTENTS = new Set([
   "GUEST_LIST_LINK",
   "recovery_followup",
 ]);
+
+function isCampaignLastMessage(conversation: ConversationRow): boolean {
+  return CAMPAIGN_INTENTS.has(String(conversation.last_intent || "").trim());
+}
+
+/** Campanha pura some do atendimento; reply inbound do cliente traz de volta. */
+function isCampaignOnlyThread(conversation: ConversationRow): boolean {
+  if (!isCampaignLastMessage(conversation)) return false;
+  const inboundWaiting =
+    conversation.last_direction === "inbound" &&
+    (Boolean(conversation.has_unread) ||
+      Boolean(conversation.never_opened_by_me));
+  if (inboundWaiting) return false;
+  return true;
+}
 
 function conversationNeedsAttention(conversation: ConversationRow): boolean {
   return (
@@ -2663,20 +2680,27 @@ function AdminWhatsappPageContent() {
     const query = inboxSearch.trim();
     const todayKey = saoPauloDateKey(new Date().toISOString());
     let rows = filteredInboxConversations;
-    if (inboxQueueFilter === "attention") {
-      rows = rows.filter((c) => conversationNeedsAttention(c));
-    } else if (inboxQueueFilter === "today") {
-      rows = rows.filter(
-        (c) => saoPauloDateKey(c.last_message_at || c.updated_at) === todayKey,
-      );
-    } else if (inboxQueueFilter === "unread") {
-      rows = rows.filter(
-        (c) => Boolean(c.has_unread) || Boolean(c.never_opened_by_me),
-      );
-    } else if (inboxQueueFilter === "human") {
-      rows = rows.filter((c) => handoffActive(c.human_takeover_until));
-    } else if (inboxQueueFilter === "ai") {
-      rows = rows.filter((c) => !handoffActive(c.human_takeover_until));
+    if (inboxQueueFilter === "campaign") {
+      rows = rows.filter((c) => isCampaignOnlyThread(c));
+    } else if (!query) {
+      // Atendimento limpo: disparos de marketing ficam só no chip Campanhas.
+      // Na busca textual mantém campanhas para achar o fio pelo nome/número.
+      rows = rows.filter((c) => !isCampaignOnlyThread(c));
+      if (inboxQueueFilter === "attention") {
+        rows = rows.filter((c) => conversationNeedsAttention(c));
+      } else if (inboxQueueFilter === "today") {
+        rows = rows.filter(
+          (c) => saoPauloDateKey(c.last_message_at || c.updated_at) === todayKey,
+        );
+      } else if (inboxQueueFilter === "unread") {
+        rows = rows.filter(
+          (c) => Boolean(c.has_unread) || Boolean(c.never_opened_by_me),
+        );
+      } else if (inboxQueueFilter === "human") {
+        rows = rows.filter((c) => handoffActive(c.human_takeover_until));
+      } else if (inboxQueueFilter === "ai") {
+        rows = rows.filter((c) => !handoffActive(c.human_takeover_until));
+      }
     }
     if (query) {
       const nq = normalizeInboxSearchText(query);
@@ -2700,7 +2724,14 @@ function AdminWhatsappPageContent() {
     let handoff = 0;
     let aiActive = 0;
     let todayCount = 0;
+    let campaignCount = 0;
+    let attendanceCount = 0;
     for (const conv of filteredInboxConversations) {
+      if (isCampaignOnlyThread(conv)) {
+        campaignCount += 1;
+        continue;
+      }
+      attendanceCount += 1;
       const visual = resolveInboxRowVisual(conv);
       if (visual === "unread_inbound") unreadInbound += 1;
       if (visual === "unread_review") unreadReview += 1;
@@ -2712,7 +2743,7 @@ function AdminWhatsappPageContent() {
       }
     }
     const newCount = unreadInbound + unreadReview + neverOpened;
-    const aiHandlingCount = Math.max(0, filteredInboxConversations.length - handoff);
+    const aiHandlingCount = Math.max(0, attendanceCount - handoff);
     const needsAttention = newCount + handoff;
     return {
       unreadInbound,
@@ -2724,6 +2755,8 @@ function AdminWhatsappPageContent() {
       newCount,
       aiHandlingCount,
       needsAttention,
+      campaignCount,
+      attendanceCount,
     };
   }, [filteredInboxConversations]);
 
@@ -3319,6 +3352,22 @@ function AdminWhatsappPageContent() {
                   ({inboxAttentionStats.aiHandlingCount})
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => applyInboxQueueFilter("campaign")}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                  inboxQueueFilter === "campaign"
+                    ? "bg-fuchsia-700 text-white shadow-sm"
+                    : "wa-filter-chip"
+                }`}
+                title="Disparos de marketing separados do atendimento"
+              >
+                <MdCampaign size={13} />
+                Campanhas
+                <span className="tabular-nums opacity-85">
+                  ({inboxAttentionStats.campaignCount})
+                </span>
+              </button>
               {inboxQueueFilter === "attention" ? (
                 <button
                   type="button"
@@ -3373,11 +3422,17 @@ function AdminWhatsappPageContent() {
                 ? "Carregando…"
                 : inboxSearch.trim()
                   ? `${visibleInboxConversations.length} resultado(s) na busca`
-                  : `${visibleInboxConversations.length} exibida(s) · ${filteredInboxConversations.length} nesta casa${
-                      inboxListMeta?.truncated
-                        ? ` (limite ${inboxListMeta.returned}/${inboxListMeta.total})`
-                        : ""
-                    }`}
+                  : inboxQueueFilter === "campaign"
+                    ? `${visibleInboxConversations.length} campanha(s) nesta casa`
+                    : `${visibleInboxConversations.length} exibida(s) · ${inboxAttentionStats.attendanceCount} no atendimento${
+                        inboxAttentionStats.campaignCount > 0
+                          ? ` · ${inboxAttentionStats.campaignCount} em Campanhas`
+                          : ""
+                      }${
+                        inboxListMeta?.truncated
+                          ? ` (limite ${inboxListMeta.returned}/${inboxListMeta.total})`
+                          : ""
+                      }`}
             </p>
           </div>
           <div

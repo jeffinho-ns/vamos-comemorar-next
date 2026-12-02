@@ -1,6 +1,8 @@
 "use client";
 
-import { MdSmartToy, MdSupportAgent } from "react-icons/md";
+import { MdCampaign, MdSmartToy, MdSupportAgent } from "react-icons/md";
+
+const CAMPAIGN_INTENTS = new Set(["CAMPAIGN_SEND", "CAMPAIGN_BATCH"]);
 
 export type InboxConversationRowData = {
   id: number;
@@ -131,6 +133,7 @@ export function InboxConversationRow({
   const hasUnread = Boolean(c.has_unread);
   const isNewUnopened = !hasUnread && Boolean(c.never_opened_by_me);
   const needsHighlight = hasUnread || isNewUnopened;
+  const isCampaign = CAMPAIGN_INTENTS.has(String(c.last_intent || "").trim());
 
   const displayName = formatReadableContactName({
     contact_name: c.contact_name,
@@ -153,9 +156,11 @@ export function InboxConversationRow({
     c.last_direction === "inbound"
       ? "Cliente: "
       : c.last_direction === "outbound"
-        ? aiResponded
-          ? "IA: "
-          : "Equipe: "
+        ? isCampaign
+          ? "Campanha: "
+          : aiResponded
+            ? "IA: "
+            : "Equipe: "
         : "";
 
   const avatarDotClass = isHumanHandoff
@@ -234,9 +239,14 @@ export function InboxConversationRow({
             {c.last_body || "Sem mensagens de texto"}
           </p>
 
-          {/* Linha 3: Pílulas claras (IA vs Humano + Nova + Casa) */}
+          {/* Linha 3: Pílulas claras (Campanha / IA / Humano + Nova + Casa) */}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {isHumanHandoff ? (
+            {isCampaign ? (
+              <span className="wa-badge-campanha inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none">
+                <MdCampaign size={12} />
+                Campanha
+              </span>
+            ) : isHumanHandoff ? (
               <span className="wa-badge-humano inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none">
                 <MdSupportAgent size={12} />
                 {assigneeShort ? `Humano · ${assigneeShort}` : "Humano"}

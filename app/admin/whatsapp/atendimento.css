@@ -464,6 +464,18 @@
   border-color: rgba(192, 132, 252, 0.4);
 }
 
+.wa-badge-campanha {
+  background-color: #fdf4ff;
+  color: #a21caf;
+  border: 1px solid #f0abfc;
+}
+
+.wa-shell[data-wa-tema="escuro"] .wa-badge-campanha {
+  background-color: rgba(192, 38, 211, 0.2);
+  color: #f0abfc;
+  border-color: rgba(232, 121, 249, 0.45);
+}
+
 .wa-badge-casa {
   background-color: var(--wa-casa-badge-bg);
   color: var(--wa-casa-badge-text);
