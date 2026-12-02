@@ -22,6 +22,7 @@ type PreviewResponse = {
     birth_date: string | null;
     marketing_opt_in: boolean;
   }>;
+  message?: string;
 };
 
 type SyncResponse = {
@@ -49,8 +50,16 @@ function mesAtualSp() {
   );
 }
 
-function readApiError(payload: { message?: string } | null, status: number) {
-  if (payload?.message?.trim()) return payload.message;
+function readApiError(payload: unknown, status: number) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "message" in payload &&
+    typeof (payload as { message?: unknown }).message === "string" &&
+    (payload as { message: string }).message.trim()
+  ) {
+    return (payload as { message: string }).message.trim();
+  }
   return `Erro ${status}`;
 }
 
