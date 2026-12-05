@@ -39,6 +39,8 @@ export interface Entitlements {
   menuAccess?: string[];
   /** Páginas do BI Seu Justino (entitlements ∪ UEP bi_menu_access). */
   biMenuAccess?: string[];
+  /** Presente só quando o catálogo comercial está ligado na API. Ausente = cliente gerenciado. */
+  commercialMode?: "managed" | "self_service";
 }
 
 interface EntitlementsContextValue {

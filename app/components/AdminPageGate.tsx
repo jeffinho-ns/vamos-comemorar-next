@@ -12,6 +12,7 @@ import { useEntitlements } from "../context/EntitlementsContext";
 import { useUserPermissions } from "../hooks/useUserPermissions";
 import { firstAllowedAdminPath, pathAllowedByEntitlements } from "../utils/adminRouteModules";
 import { shouldEnforceEntitlements } from "../utils/saasMode";
+import { isSelfServiceNavEnabled } from "../config/selfServiceNavPolicy";
 import { uepAllowsModule } from "../utils/uepModuleAccess";
 import { decodeJwtPayload, readSuperAdminFromCookie } from "../utils/superAdminAccess";
 import {
@@ -120,6 +121,8 @@ export function AdminPageGate({ children }: { children: ReactNode }) {
     permissions: entitlements.permissions,
     isAccountAdmin: entitlements.isAccountAdmin === true,
     isSuperAdmin,
+    selfServiceNav: isSelfServiceNavEnabled(),
+    commercialMode: entitlements.commercialMode,
     legacyPathAllowed: (_path, meta) => {
       if (meta.module === "justino360" || meta.module === "rh_ideia") {
         return uepAllowsModule(meta.module, activeUep);

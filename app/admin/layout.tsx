@@ -36,6 +36,10 @@ import { useSaasAccess } from "../hooks/useSaasAccess";
 import { useEntitlements } from "../context/EntitlementsContext";
 import { filterNavByEntitlements } from "../config/adminNavModules";
 import {
+  isSelfServiceNavEnabled,
+  resolveAdminNav,
+} from "../config/selfServiceNavPolicy";
+import {
   filterNavByMenuAccess,
   hasActiveMenuAccess,
 } from "../config/adminMenuAccess";
@@ -457,15 +461,25 @@ export default function DashboardLayout({
   }
 
   if (enforceEntitlements) {
-    navLinks = filterNavByEntitlements(
+    navLinks = resolveAdminNav(
       navLinks,
-      canModule,
-      canPermission,
-      entitlements.allowAll,
-      entitlements.permissions,
-      false,
-      uepLegacyRouteAllowed,
-      entitlements.isAccountAdmin === true || isSuperAdmin,
+      (links) =>
+        filterNavByEntitlements(
+          links,
+          canModule,
+          canPermission,
+          entitlements.allowAll,
+          entitlements.permissions,
+          false,
+          uepLegacyRouteAllowed,
+          entitlements.isAccountAdmin === true || isSuperAdmin,
+        ),
+      {
+        enabled: isSelfServiceNavEnabled(),
+        commercialMode: entitlements.commercialMode,
+        isAccountAdmin: entitlements.isAccountAdmin === true || isSuperAdmin,
+        modules: entitlements.modules,
+      },
     );
   }
 
