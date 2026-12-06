@@ -22,3 +22,9 @@ RLS de `subscription_items` está desligado (`relrowsecurity = false`). Isolamen
 Organizações fictícias `phase16-managed`, `phase16-self` e `phase16-self-empty` foram criadas e apagadas ao final do teste. O item de cardápio da casa self não apareceu na casa gerenciada (`count = 0`).
 
 Migrations históricas não foram editadas.
+
+## Fechamento do schema
+
+Nesta leva, ainda só no banco de teste, entrou a `004` (coluna `organization_id` apenas em tabela que já existe) e um recorte local: senha, papel e `is_super_admin` em `public.users`, `action_logs` e as colunas de UEP usadas pelo código. A `003` não rodou, porque o `UPDATE` dela cita um e-mail real. `permissions` e `role_permissions` existem e têm 0 linhas. Há 26 foreign keys em `meu_backup_db`. RLS segue desligado nas tabelas presentes. A `026` foi aplicada outra vez e devolveu `INSERT 0 0`, com o catálogo ainda em 14 itens.
+
+O schema operacional não está homologado. Reservas, cardápio, WhatsApp e o seed de RBAC continuam ausentes.

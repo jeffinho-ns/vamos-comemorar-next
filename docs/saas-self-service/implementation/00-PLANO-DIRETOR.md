@@ -60,4 +60,47 @@ Homologação, carga, segurança, backup restaurado de verdade, canário e pilot
 
 ## Prioridade
 
-A próxima aprovação, se houver, não deve ser o portal. Deve ser corrigir os bloqueadores P0/P1 no caminho operacional, ainda em shadow ou em org de teste, antes de qualquer cliente novo.
+Registro original deste plano: a próxima aprovação, se houver, não deveria ser o portal, e sim corrigir os bloqueadores P0/P1 no caminho operacional, ainda em shadow ou em org de teste, antes de qualquer cliente novo.
+
+## Adendo — Fase 2 autorizada depois deste plano
+
+O proprietário autorizou em seguida o desenvolvimento isolado da Fase 2. Essa entrega está na branch local `saas-fase-2`, documentada em `implementation/phase-2/`. O texto das fases acima permanece como plano original e não foi apagado.
+
+O que mudou na execução, sem alterar o plano das fases 3 a 10:
+
+- O portal ficou no Next atual, em `/comercial`, consumindo a API existente. Não há segundo backend nem terceiro repositório.
+- A migration aditiva `027` existe e foi aplicada só em `agilizai_saas_test`, em `127.0.0.1:54329`.
+- A vitrine pública continua vazia. A demonstração local mostra o catálogo sem publicar módulo interno.
+- Checkout, cobrança, ativação de assinatura e provisionamento operacional não foram implementados.
+
+Veredito da primeira entrega da Fase 2: produção NO-GO. Início da Fase 3 NO-GO até a revisão do proprietário.
+
+## Adendo — revisão final da Fase 2
+
+A revisão está em `implementation/phase-2/review/`. Corrigiu autorização da cotação, cotação vencida, consumo concorrente de token, revogação de sessão e exposição do simulador de e-mail. A migration `028` só foi aplicada no Postgres isolado.
+
+Aceite técnico da Fase 2: GO, no escopo de desenvolvimento isolado. Desenvolvimento isolado da Fase 3: GO técnico condicionado à escolha do gateway ou do sandbox e a uma nova autorização. Produção: NO-GO.
+
+## Adendo — Fase 3A simulada
+
+O proprietário autorizou a Fase 3 com Mercado Pago, operações independentes da ticketeria, gateway simulado na 3A e adaptador preparado para sandbox. A execução está em `implementation/phase-3/`. A pasta `preparation/` da auditoria foi preservada.
+
+O que esta execução fez, sem apagar o plano das fases 4 a 10:
+
+- Checkout, assinatura, fatura e pagamento comerciais no Postgres isolado, com mock.
+- Adaptador de assinatura Mercado Pago sem chamada externa.
+- Portal mostra a fatura comercial e o estado aguardando provisionamento.
+- Nenhum módulo foi liberado e nenhuma organização foi criada.
+
+Vereditos desta execução: aceite da 3A simulada GO isolado; executar a 3B NO-GO até credencial exclusiva; aceite da 3B NO-GO; Fase 4 NO-GO; produção NO-GO.
+
+## Adendo — preparação da Fase 3B
+
+A homologação no Mercado Pago não começou: não havia credencial exclusiva de teste do Agilizaiapp. O que avançou em local está em `implementation/phase-3/sandbox/`.
+
+- Concorrência medida com dois pools.
+- Sandbox e produção separados. Produção continua proibida. `MERCADO_PAGO_SAAS_LIVE` não autoriza chamada.
+- Conciliação consulta o adaptador. Sem autorização, a consulta fica bloqueada e nenhuma chamada sai.
+- O contrato da Fase 4 está escrito e não foi implementado.
+
+Vereditos desta preparação: aceite final da 3A simulada GO isolado; executar sandbox NO-GO; aceite da 3B NO-GO; Fase 4 NO-GO; produção NO-GO.

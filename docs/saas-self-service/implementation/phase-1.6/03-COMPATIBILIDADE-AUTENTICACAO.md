@@ -16,6 +16,30 @@ No endpoint de prova, contra o Postgres de teste e com a flag de enforcement lig
 
 Unidade: segredo ausente, curto, previsível e de baixa entropia são recusados.
 
+## Fechamento
+
+O `POST /auth/login` consultava ou criava o usuário pelo e-mail e pelo provedor enviados no corpo, e emitia JWT sem conferir o token do provedor. Isso foi classificado como bloqueador crítico e corrigido.
+
+O e-mail do corpo deixou de abrir sessão. `POST /auth/login` e `POST /auth/google` passam por `security/socialLogin.js`. A sessão só sai depois de `verifyIdToken` devolver e-mail com `emailVerified === true`. No processo normal, essa verificação é a da biblioteca do Google, com `GOOGLE_CLIENT_ID`. Sem essa variável, a rota responde 503. Token inválido responde 401. O teste HTTP não chamou o Google: o verificador injetado recusou o corpo só com e-mail e, quando o token sintético era válido, ignorou o e-mail da vítima e emitiu a sessão do e-mail verificado (`social@phase16.test`).
+
+O login com senha continua em `POST /api/users/login`, com `{ access, password }`, que é o contrato lido em `agilizaiapp/lib/services/auth_service.dart`. O Google do aplicativo envia `{ idToken }` para `POST /auth/google` e espera `token`. Esse contrato foi exercitado no servidor local. O aplicativo Flutter não foi executado. O E2E mobile permanece pendente. AgilizaiTickets não foi alterado.
+
+No Postgres `agilizai_saas_test`, com usuários fictícios e pool injetado, sem importar `config/database.js`:
+
+- senha correta: HTTP 200 e JWT aceito no middleware `auth`
+- senha errada: HTTP 401
+- JWT de outra chave: HTTP 403
+- JWT expirado: HTTP 403
+- uma organização: `organization_id` no token e a casa da outra organização em 403
+- duas organizações: `organization_id` nulo, HTTP 409 `context_required`, e 200 ao repetir com `x-organization-id` de uma organização autorizada
+- header de organização inexistente: 409
+- impersonação com usuário comum: 403
+- impersonação com superadmin autenticado: 200, token do alvo e `impersonator_id` do superadmin
+
+O token novo não escolhe mais `organization_ids[0]` quando há várias memberships. Membership desativada não recupera acesso pelo `organization_id` gravado em `users`. Quem não tem nenhuma linha de membership continua no fallback antigo.
+
+Não há refresh token neste fluxo. O JWT de produção no Render não foi lido.
+
 ## O que não rodou
 
 - `routes/auth.js` e `routes/users.js` de login. Esses arquivos abrem o pool de `config/database.js`, que lê o ambiente da máquina. Não foram importados.

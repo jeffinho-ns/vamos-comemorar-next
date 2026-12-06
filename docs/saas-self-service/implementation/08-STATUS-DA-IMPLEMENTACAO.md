@@ -15,7 +15,15 @@
 
 ## Fase 1.6
 
-Registro em `implementation/phase-1.6/`. Postgres de teste subiu e a migration 026 rodou só nele. O build do Next passou numa cópia sem `.env.local`. A Fase 2 não começou: login completo e a inbox com servidor antigo ficaram sem execução.
+Registro em `implementation/phase-1.6/`. O fechamento dos gates aprovou o desenvolvimento isolado da Fase 2. Naquele momento a Fase 2 ainda não tinha sido iniciada. Produção continua NO-GO. O veredito e as evidências estão no documento 08 dessa pasta.
+
+## Fase 2
+
+Registro em `implementation/phase-2/`. O portal comercial foi implementado em desenvolvimento isolado, na branch local `saas-fase-2`, sem push, merge ou deploy. A vitrine pública continua vazia. Nenhum módulo pago foi ativado e nenhum recurso operacional foi provisionado. A revisão final está em `implementation/phase-2/review/`. Produção continua NO-GO. O relatório da fase está no documento 12. O da revisão está no documento 09 da pasta `review`.
+
+## Fase 3
+
+A Fase 3A simulada está na branch local `saas-fase-3`, documentada em `implementation/phase-3/`. O gateway simulado confirma a jornada até aguardando provisionamento. A preparação da 3B está em `implementation/phase-3/sandbox/`. O adaptador não chamou o Mercado Pago. A Fase 3B não foi aceita. A Fase 4 não começou. O relatório da 3A está no documento 15. O da preparação da 3B está no documento 08 da pasta `sandbox`.
 
 ## Fase 1.5
 
@@ -36,4 +44,6 @@ R1, R2, R3, R7 e a ausência de validação de produção. Portal, checkout e pr
 
 ## Não autorizado e não feito
 
-Fases 2 a 10, commit, push, merge, deploy, migration em qualquer banco, alteração de cliente real, WhatsApp, SOL, cobrança, feature flag de produção, `SAAS_MODE`.
+O parágrafo abaixo é o registro da entrega das fases 0 e 1. A Fase 2 e a Fase 3A depois foram autorizadas só em desenvolvimento isolado e estão nas seções próprias. A Fase 3B e as fases 4 a 10 continuam sem implementação aceita.
+
+Fases 3 a 10, commit e push desta branch, merge, deploy, migration em banco que não seja o Postgres isolado de teste, alteração de cliente real, WhatsApp, SOL, cobrança, feature flag de produção, `SAAS_MODE`.

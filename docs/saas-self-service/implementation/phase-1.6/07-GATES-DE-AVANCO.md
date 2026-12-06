@@ -9,10 +9,14 @@
 | 5. Entitlement self-service no endpoint | Aprovado com a flag de teste ligada. Sem item, 403. Com item ativo, 200 |
 | 6. Cliente gerenciado | Aprovado no mesmo endpoint: 200 com a flag ligada, sem virar self-service |
 | 7. Build | Aprovado. Next 15.5.9, tipos e 134 páginas, sem `.env.local` |
-| 8. Autenticação crítica | Reprovado como fluxo completo. Token inválido, expirado, de outra chave e ausente passaram. Login com senha, impersonação e mobile não rodaram |
-| 9. Inbox | Parcial. Front novo com servidor novo e front antigo com servidor novo foram exercitados. Os dois pares com servidor antigo não foram executados |
+| 8. Autenticação crítica | Aprovado no HTTP local. Login, senha errada, token falso, token expirado, login social sem confiar no e-mail, impersonação e 409 de várias organizações passaram. E2E do Flutter continua pendente |
+| 9. Inbox | Aprovado nas quatro combinações, em processos locais. Novo/novo isola a casa. Cliente sem token e cliente de outra organização não recebem o evento |
 | 10. P0 de desenvolvimento | O segredo fixo não autentica mais no código. O valor de produção segue desconhecido. Outros sockets privados continuam sem JWT |
 | 11. Serviço real | Aprovado nesta execução: só o Postgres local e o build isolado |
 | 12. Contratos do portal | Não escritos como API do portal, porque a fase não avançou |
 
-A regra desta fase é não afrouxar gate. Com o 8 incompleto e o 9 sem os pares do servidor antigo, a Fase 2 não começa.
+O gate 10 continua aberto para produção: o segredo do Render não foi lido e outros sockets privados seguem sem JWT. O gate 12 não é contrato de portal, porque a Fase 2 não foi iniciada.
+
+Para o desenvolvimento isolado da Fase 2, o caminho exigido é autenticação, catálogo e acesso. Esse caminho passou no Postgres local, e o buraco do login social foi fechado no código desta branch. A Fase 2 pode ser desenvolvida isolada. Ela não foi iniciada nesta execução.
+
+Produção continua NO-GO. O schema operacional não está homologado, o segredo de produção não foi conferido, o aplicativo não rodou e nenhum deploy foi feito.
