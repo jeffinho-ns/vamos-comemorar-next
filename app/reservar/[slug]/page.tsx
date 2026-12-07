@@ -24,7 +24,7 @@ export default function ReservarSlugPage({ params }: ReservarSlugPageProps) {
   const establishment = establishmentSlugMap[rawSlug];
 
   if (!establishment) {
-    return redirect('/reservar');
+    return redirect(`/reservar?establishment=${encodeURIComponent(rawSlug)}`);
   }
 
   const search = new URLSearchParams({

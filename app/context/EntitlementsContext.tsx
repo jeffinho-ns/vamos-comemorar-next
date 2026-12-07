@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from "react";
 import { getApiUrl } from "../config/api";
+import { operationalApiBase } from "../utils/localOperationalApi";
 import { parseMenuAccessKeys } from "../config/adminMenuAccess";
 import { AUTH_CHANGED_EVENT } from "../utils/authSession";
 import { parseBiMenuAccess } from "../utils/biJustinoAccess";
@@ -147,7 +148,7 @@ export function EntitlementsProvider({ children }: { children: ReactNode }) {
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), ENTITLEMENTS_TIMEOUT_MS);
       try {
-        const res = await fetch(`${getApiUrl()}/api/me/entitlements`, {
+        const res = await fetch(`${operationalApiBase(token) || getApiUrl()}/api/me/entitlements`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
@@ -177,6 +178,10 @@ export function EntitlementsProvider({ children }: { children: ReactNode }) {
               : [],
             legacyScoped: data.legacyScoped === true,
             isAccountAdmin: data.isAccountAdmin === true,
+            commercialMode:
+              data.commercialMode === "self_service" || data.commercialMode === "managed"
+                ? data.commercialMode
+                : undefined,
             menuAccess: parseMenuAccessKeys(data.menuAccess ?? data.menu_access),
             biMenuAccess: parseBiMenuAccess(data.biMenuAccess ?? data.bi_menu_access),
           }),

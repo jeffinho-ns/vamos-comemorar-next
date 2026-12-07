@@ -313,8 +313,8 @@ export async function warmCardapioImageIndex(apiBaseUrl: string) {
   hydrateIndexFromCache();
   if (warmPromise) return warmPromise;
   warmPromise = (async () => {
-    const res = await fetch(`${apiBaseUrl}/gallery/images?limit=2000`);
-    if (!res.ok) return;
+    const res = await fetch(`${apiBaseUrl}/gallery/images?limit=2000`).catch(() => null);
+    if (!res || !res.ok) return;
     const data = await res.json();
     const images = Array.isArray(data?.data)
       ? data.data

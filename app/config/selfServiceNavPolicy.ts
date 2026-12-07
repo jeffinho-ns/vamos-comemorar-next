@@ -26,6 +26,32 @@ const PLATFORM_PATH_PREFIXES = [
   "/admin/enterprise",
 ] as const;
 
+/** Página operacional que o módulo contratado abre. As demais telas do menu ficam de fora. */
+export const SELF_SERVICE_MODULE_PAGES: Record<string, readonly string[]> = {
+  cardapio: ["/admin/cardapio"],
+  reservas: ["/admin/restaurant-reservations"],
+};
+
+export function keepSelfServiceModulePages<T extends { href: string }>(
+  links: T[],
+  options?: {
+    commercialMode?: string | null;
+    modules?: string[];
+    isAccountAdmin?: boolean;
+  },
+): T[] {
+  if (options?.commercialMode !== "self_service") return links;
+  const allowed = new Set<string>();
+  for (const key of options.modules || []) {
+    for (const href of SELF_SERVICE_MODULE_PAGES[key] || []) allowed.add(href);
+  }
+  if (options.isAccountAdmin) {
+    allowed.add("/admin");
+    for (const href of PLATFORM_FOR_ACCOUNT_ADMIN) allowed.add(href);
+  }
+  return links.filter((link) => allowed.has(link.href));
+}
+
 export function isSelfServiceNavEnabled(
   envValue: string | undefined = process.env.NEXT_PUBLIC_SAAS_SELF_SERVICE_NAV_ENABLED,
 ): boolean {

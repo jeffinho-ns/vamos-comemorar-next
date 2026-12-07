@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  keepSelfServiceModulePages,
   resolveAdminNav,
   selfServiceGateAllows,
 } from "../app/config/selfServiceNavPolicy.ts";
@@ -99,5 +100,38 @@ test("gate self-service libera empresa e não libera equipe", () => {
       isAccountAdmin: true,
     }),
     false,
+  );
+});
+
+test("casa self-service só vê o admin do módulo contratado", () => {
+  const broad = [
+    { href: "/admin/cardapio" },
+    { href: "/admin/galeria" },
+    { href: "/admin/restaurant-reservations" },
+    { href: "/admin/gifts" },
+    { href: "/admin/guia" },
+    { href: "/admin/workdays" },
+    { href: "/admin/whatsapp" },
+  ];
+  const result = keepSelfServiceModulePages(broad, {
+    commercialMode: "self_service",
+    modules: ["cardapio", "reservas"],
+    isAccountAdmin: false,
+  });
+  assert.deepEqual(
+    result.map((link) => link.href),
+    ["/admin/cardapio", "/admin/restaurant-reservations"],
+  );
+});
+
+test("cliente gerenciado conserva brindes e guia", () => {
+  const broad = [{ href: "/admin/gifts" }, { href: "/admin/guia" }];
+  const result = keepSelfServiceModulePages(broad, {
+    commercialMode: "managed",
+    modules: ["reservas"],
+  });
+  assert.deepEqual(
+    result.map((link) => link.href),
+    ["/admin/gifts", "/admin/guia"],
   );
 });

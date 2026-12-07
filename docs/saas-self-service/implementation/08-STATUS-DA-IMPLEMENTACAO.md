@@ -23,7 +23,11 @@ Registro em `implementation/phase-2/`. O portal comercial foi implementado em de
 
 ## Fase 3
 
-A Fase 3A simulada está na branch local `saas-fase-3`, documentada em `implementation/phase-3/`. O gateway simulado confirma a jornada até aguardando provisionamento. A preparação da 3B está em `implementation/phase-3/sandbox/`. O adaptador não chamou o Mercado Pago. A Fase 3B não foi aceita. A Fase 4 não começou. O relatório da 3A está no documento 15. O da preparação da 3B está no documento 08 da pasta `sandbox`.
+A Fase 3A simulada está na branch `saas-fase-3`. O primeiro pagamento do catálogo, R$ 600, foi conciliado no Postgres isolado. A homologação dos 17 passos e o webhook público continuam NO-GO. O registro está em `implementation/phase-3/sandbox/08-RELATORIO-FINAL-FASE-3B.md`.
+
+## Fase 4 em diante, só no isolado
+
+O que veio depois do pagamento — provisionamento da Casa Homologação, onboarding, páginas existentes, identidade, isolamento e menu do contrato — está em `implementation/16-CONTINUIDADE-LOCAL.md`. Produção continua NO-GO.
 
 ## Fase 1.5
 

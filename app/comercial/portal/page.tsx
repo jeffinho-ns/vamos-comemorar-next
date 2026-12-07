@@ -2,11 +2,13 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { commercialFetch, formatCents } from '../lib/api';
+import OnboardingPanel from '../components/OnboardingPanel';
 
 type Snapshot = {
   account: { full_name: string; email: string; phone: string };
   business: { legal_name: string; establishment_name: string; segment: string; city: string | null } | null;
   draft: { status: string; selection: string[] } | null;
+  checkout: { public_id: string; status: string; provider: string } | null;
   quote: { total_cents: number; purpose: string; version: number } | null;
   billing: {
     invoices: { cycle?: number; status?: string; amount_cents?: number }[];
@@ -16,7 +18,16 @@ type Snapshot = {
     items?: { item_key: string; unit_cents: number; status: string }[];
     simulated?: boolean;
   };
-  onboarding: { available: boolean; note: string };
+  onboarding: {
+    available: boolean;
+    note: string;
+    establishment?: { slug: string; name: string } | null;
+    flows?: {
+      flowKey: string;
+      title: string;
+      steps: { stepKey: string; title: string; status: string; payload: Record<string, unknown> }[];
+    }[];
+  };
   operationalAccess: boolean;
 };
 
@@ -39,6 +50,28 @@ export default function PortalPage() {
       .then(setData)
       .catch(() => setError('Entre com a conta comercial para ver o portal.'));
   }, []);
+
+  async function reload() {
+    const next = await commercialFetch<Snapshot>('/api/commercial/me');
+    setData(next);
+  }
+
+  async function confirmPayment() {
+    if (!data?.checkout?.public_id) return;
+    setNotice('');
+    try {
+      const result = await commercialFetch<{ confirmed?: boolean }>(
+        `/api/commercial/checkouts/${data.checkout.public_id}/return`,
+        { method: 'POST', body: JSON.stringify({}) },
+      );
+      await reload();
+      setNotice(result.confirmed
+        ? 'Pagamento confirmado pela consulta ao Mercado Pago. Nenhum módulo operacional foi liberado.'
+        : 'A volta ao portal não confirmou o pagamento. A consulta ao Mercado Pago ainda não encontrou uma cobrança aprovada.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Não foi possível consultar o pagamento.');
+    }
+  }
 
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +97,12 @@ export default function PortalPage() {
         <h1 className="text-3xl font-semibold">Olá, {data.account.full_name}</h1>
         <p className="mt-2 text-slate-600">Estado da contratação: {STATUS_LABEL[data.draft?.status || ''] || data.draft?.status || 'sem rascunho'}.</p>
         <p className="text-sm text-slate-500">Acesso ao painel operacional: {data.operationalAccess ? 'sim' : 'não'}.</p>
+        {data.checkout && data.draft?.status === 'awaiting_checkout' ? (
+          <button type="button" onClick={confirmPayment} className="mt-4 rounded-full bg-orange-600 px-4 py-2 text-sm font-semibold text-white">
+            Conferir pagamento
+          </button>
+        ) : null}
+        {notice ? <p className="mt-3 text-sm" role="status">{notice}</p> : null}
       </section>
       <section className="rounded-3xl bg-white p-6">
         <h2 className="text-xl font-semibold">Minha conta</h2>
@@ -110,9 +149,11 @@ export default function PortalPage() {
         <p className="text-sm text-slate-500">Pagamentos: {(data.billing.payments || []).map((payment) => payment.status).join(', ') || 'nenhum'}.</p>
       </section>
       <section className="rounded-3xl bg-white p-6">
-        <h2 className="text-xl font-semibold">Onboarding e suporte</h2>
+        <h2 className="text-xl font-semibold">Onboarding</h2>
         <p className="mt-2 text-slate-600">{data.onboarding.note}</p>
-        <p className="mt-2 text-sm text-slate-500">O pedido de ajuda fica nesta tela. Nenhuma mensagem é enviada.</p>
+        {data.onboarding.available && data.onboarding.flows ? (
+          <OnboardingPanel flows={data.onboarding.flows} slug={data.onboarding.establishment?.slug} onDone={async (message) => { setNotice(message); await reload(); }} />
+        ) : <p className="mt-2 text-sm text-slate-500">O pedido de ajuda fica nesta tela. Nenhuma mensagem é enviada.</p>}
       </section>
     </div>
   );

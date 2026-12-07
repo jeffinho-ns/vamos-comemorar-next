@@ -42,7 +42,15 @@ import {
 } from '@/app/config/reservaRooftopPublicAreas';
 
 // Configuração da API
-const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL_LOCAL || 'https://api.agilizaiapp.com.br';
+function resolveReservationApi(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === '127.0.0.1' || host === 'localhost') return 'http://127.0.0.1:3016';
+  }
+  return process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL_LOCAL || 'https://api.agilizaiapp.com.br';
+}
+
+const API_URL = resolveReservationApi();
 
 interface Establishment {
   id: number;
@@ -1286,7 +1294,12 @@ const handleSubmit = async (e: React.FormEvent) => {
       return windows.flatMap((window) => createSlotsFromWindow(window.start, window.end));
     }
 
-    const windows = getDefaultTimeWindows(reservationData.reservation_date);
+    const configured = getConfiguredWindows(
+      reservationData.reservation_date,
+      weeklyOperatingSettings,
+      dateOperatingOverrides,
+    );
+    const windows = configured ?? getDefaultTimeWindows(reservationData.reservation_date);
     let slots = windows.flatMap((window) => createSlotsFromWindow(window.start, window.end));
 
     // Aplicar bloqueios de agenda (restaurant_reservation_blocks)
@@ -1589,7 +1602,13 @@ const handleSubmit = async (e: React.FormEvent) => {
     return events
       .filter((event) => {
         const eventIso = String(event.event_date || '').slice(0, 10);
-        return eventIso !== '' && eventIso >= todayIso;
+        if (!eventIso || eventIso < todayIso) return false;
+        const eventHouse = normalizeReserveQuery(String(event.establishment_name || ''));
+        const placeHouse = normalizeReserveQuery(String(selectedEstablishment.name || ''));
+        if (eventHouse && placeHouse && eventHouse !== placeHouse && !eventHouse.includes(placeHouse) && !placeHouse.includes(eventHouse)) {
+          return false;
+        }
+        return true;
       })
       .slice(0, 4);
   }, [selectedEstablishment, upcomingEvents]);
