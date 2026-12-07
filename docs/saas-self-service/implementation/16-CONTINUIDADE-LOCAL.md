@@ -65,3 +65,11 @@ Continuam abertos: webhook externo, regressão dos clientes atuais, build e test
 ## O que não foi feito
 
 Não houve publicação em `www.agilizaiapp.com.br` nem em `api.agilizaiapp.com.br`. A URL de webhook de produção não foi cadastrada. Nenhum lote de deploy foi executado. O servidor local foi encerrado.
+
+## Adendo — 7 de dezembro de 2026
+
+O Postgres continua o Docker local `127.0.0.1:54329/agilizai_saas_test`. O Render recusou um segundo Postgres gratuito porque o `ciro-certo-db` já ocupa a única vaga free. Nenhum banco novo foi criado e o `agilizai-db` não foi usado. O proprietário decidiu seguir no Docker e, mais tarde, levar só o código e as migrations vazias ao banco principal, nunca os registros de teste.
+
+Nesta data, no banco isolado, as suítes de portal, billing, concorrência, provisionamento, onboarding, publicação, identidade e isolamento passaram: 33 testes, 0 falhas. A suíte `npm test` da API tinha 1 falha: o funil parava em `confirm_summary` quando o cliente dizia “pode confirmar”. Essa confirmação agora grava a reserva e o passo vai para `completed`. As casas conhecidas e as travas de área do Highline continuam no mesmo caminho.
+
+O build isolado do Next, sem `.env.local`, terminou com exit 0. O preview da Vercel do commit `ec5dd6c` na branch `saas-fase-3` ficou Ready. A produção do frontend continua no commit `9a7a719` da branch `main`. Produção permanece NO-GO.

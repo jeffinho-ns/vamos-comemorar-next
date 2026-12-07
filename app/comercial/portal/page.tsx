@@ -95,7 +95,7 @@ export default function PortalPage() {
     <div className="mx-auto grid max-w-6xl gap-4 px-5 py-12 md:grid-cols-2">
       <section className="rounded-3xl bg-white p-6 md:col-span-2">
         <h1 className="text-3xl font-semibold">Olá, {data.account.full_name}</h1>
-        <p className="mt-2 text-slate-600">Estado da contratação: {STATUS_LABEL[data.draft?.status || ''] || data.draft?.status || 'sem rascunho'}.</p>
+        <p className="mt-2 text-slate-600">Estado da contratação: {data.operationalAccess ? 'Casa provisionada' : (STATUS_LABEL[data.draft?.status || ''] || data.draft?.status || 'sem rascunho')}.</p>
         <p className="text-sm text-slate-500">Acesso ao painel operacional: {data.operationalAccess ? 'sim' : 'não'}.</p>
         {data.checkout && data.draft?.status === 'awaiting_checkout' ? (
           <button type="button" onClick={confirmPayment} className="mt-4 rounded-full bg-orange-600 px-4 py-2 text-sm font-semibold text-white">
@@ -124,7 +124,7 @@ export default function PortalPage() {
       <section className="rounded-3xl bg-white p-6">
         <h2 className="text-xl font-semibold">Meus módulos</h2>
         <p className="mt-2 text-slate-600">{(data.draft?.selection || []).join(', ') || 'Nenhum módulo selecionado.'}</p>
-        <p className="mt-2 text-sm text-slate-500">Seleção comercial. Nenhum módulo pago foi ativado.</p>
+        <p className="mt-2 text-sm text-slate-500">{data.operationalAccess ? 'Os módulos contratados abrem no admin do Agilizaiapp.' : 'Seleção comercial. Nenhum módulo pago foi ativado.'}</p>
       </section>
       <section className="rounded-3xl bg-white p-6">
         <h2 className="text-xl font-semibold">Minha assinatura</h2>
@@ -135,7 +135,7 @@ export default function PortalPage() {
             <ul>{(data.billing.items || []).map((item) => <li key={item.item_key}>{item.item_key}: {formatCents(item.unit_cents)} · {item.status}</li>)}</ul>
           </div>
         ) : data.quote ? <p className="mt-2">Cotação v{data.quote.version}: {formatCents(data.quote.total_cents)}. Finalidade: {data.quote.purpose}.</p> : <p className="mt-2">Sem cotação.</p>}
-        <p className="mt-2 text-sm text-slate-500">Nenhum módulo operacional foi liberado.</p>
+        <p className="mt-2 text-sm text-slate-500">{data.operationalAccess ? 'O painel operacional desta casa já pode ser aberto.' : 'Nenhum módulo operacional foi liberado.'}</p>
       </section>
       <section className="rounded-3xl bg-white p-6">
         <h2 className="text-xl font-semibold">Financeiro</h2>

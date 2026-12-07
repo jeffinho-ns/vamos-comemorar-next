@@ -12,3 +12,5 @@ Recursos necessários, sem criação nesta execução:
 - Sem número real de WhatsApp, sem Meta, sem Wame, sem Cloudinary operacional.
 
 Aguardar aprovação do proprietário antes de criar qualquer recurso no Render ou na Vercel.
+
+Em 7 de dezembro o formulário gratuito do Render foi preenchido e recusado: o workspace já tem um Postgres free, o `ciro-certo-db`. O proprietário manteve o desenvolvimento no Docker local. Staging continua inexistente.

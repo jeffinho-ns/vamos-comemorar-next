@@ -10,7 +10,7 @@ Conferido em 6 de dezembro de 2026 contra os 16 critérios visíveis no navegado
 - [x] Cardápio e reservas no localhost, nas páginas que o Agilizaiapp já tem. O site público continua na API de produção.
 - [x] Isolamento no banco isolado: a casa A não grava item no bar da casa B e o entitlement não inclui o outro estabelecimento. Não foi homologado em staging.
 - [x] Hotfix de login social no código da branch: sessão só com `emailVerified === true`. Não está publicado.
-- [ ] Regressão dos clientes atuais. O parser de pausa passou a usar o dia de São Paulo do relógio informado. O funil de reserva do Highline continua parando em `confirm_summary` e não foi alterado.
+- [ ] Regressão dos clientes atuais. A suíte da API passou 78 testes, e o funil agora grava a reserva quando o cliente confirma. A matriz ao vivo de Highline, Seu Justino e das outras casas não foi reexecutada no WhatsApp.
 - [x] Build do frontend compilou (`next build`, Next.js 15.5.9). O botão “Conferir pagamento” foi acrescentado ao portal comercial e ainda não foi exercido no navegador, porque o servidor comercial de desenvolvimento força o gateway simulado.
 - [ ] Staging homologado. Não existe staging.
 - [x] Migrations 026–037 presentes no Postgres isolado. Não aplicadas em staging nem em produção.
