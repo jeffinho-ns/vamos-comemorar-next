@@ -41,7 +41,7 @@ export function isReservaPinheirosPlaceId(id: number | string | null | undefined
   return n === RESERVA_PINHEIROS_PLACE_ID || n === RESERVA_PINHEIROS_BAR_ID;
 }
 
-function normalizeReserveQuery(value: string): string {
+export function normalizeReserveQuery(value: string): string {
   return String(value || "")
     .toLowerCase()
     .normalize("NFD")

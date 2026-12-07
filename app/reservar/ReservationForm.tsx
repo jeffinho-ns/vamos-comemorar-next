@@ -32,6 +32,7 @@ import {
   RESERVA_PINHEIROS_PLACE_ID,
   matchEstablishmentFromReserveQuery,
   canonicalizeReservaEstablishmentId,
+  normalizeReserveQuery,
 } from '@/app/config/reservaEstablishments';
 import { getHighlineSubareasForSelect } from '@/app/config/highlineReservationAreas';
 import { getReservaSubareasForSelect } from '@/app/config/reservaReservationAreas';
