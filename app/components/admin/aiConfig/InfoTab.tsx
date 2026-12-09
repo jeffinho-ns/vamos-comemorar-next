@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { MdAdd, MdDelete, MdEdit } from 'react-icons/md';
+import { MdAdd, MdDelete, MdEdit, MdNightlightRound } from 'react-icons/md';
 import { EstablishmentInfo } from '@/app/types/aiAssistant';
 import { formatFaqTopicLabel } from '@/app/types/faqTopics';
-import { FeedbackBanner, INPUT_CLASS, SectionHeader, getApiBaseUrl, getAuthHeaders } from './shared';
+import { FeedbackBanner, SectionHeader, getApiBaseUrl, getAuthHeaders } from './shared';
 import InfoTestPanel from './InfoTestPanel';
 
+const FAQ_FIELD = 'block w-full min-w-0 rounded-full border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-900 outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 dark:border-neutral-600 dark:text-neutral-100 dark:[color-scheme:dark]';
 const CATEGORIES = [
   { value: 'geral', label: 'Geral' },
   { value: 'evento', label: 'Evento' },
@@ -217,57 +218,37 @@ export default function InfoTab({
         {['Todas','Vigente','Futura','Expirada','Inativa','Legado'].map(status => <button key={status} type="button" aria-pressed={statusFilter===status} onClick={()=>setStatusFilter(status)} className={`rounded-full border px-3 py-1.5 text-sm ${statusFilter===status?'border-amber-500 text-amber-700':'border-gray-300 text-gray-500'}`}>{status}</button>)}
       </div>
       {showForm && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              value={form.topic}
-              onChange={(e) => setForm((p) => ({ ...p, topic: e.target.value }))}
-              placeholder="Título (ex.: Estacionamento)"
-              className={INPUT_CLASS}
-            />
-            <select
-              value={form.category}
-              onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-              className={INPUT_CLASS}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">Tipo de vigência
-              <select className={INPUT_CLASS} value={form.validity_type} onChange={e=>setForm(p=>({...p,validity_type:e.target.value,valid_from:'',valid_until:'',weekdays:[]}))}>
-                {Object.entries(TYPES).filter(([k])=>k!=='legacy'||form.validity_type==='legacy').map(([k,v])=><option key={k} value={k}>{v}</option>)}
-              </select>
+        <div className="space-y-5 rounded-xl border border-gray-200 bg-white p-4 text-gray-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 sm:p-6">
+          <h3 className="border-b border-gray-200 pb-5 text-xl font-semibold dark:border-neutral-700">{form.id ? 'Editar informação' : 'Nova informação'}</h3>
+          <label className="block space-y-2 text-sm font-medium"><span>Título da informação</span>
+            <input type="text" value={form.topic} onChange={e=>setForm(p=>({...p,topic:e.target.value}))} placeholder="Programação musical" className={FAQ_FIELD}/>
+          </label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="block space-y-2 text-sm font-medium"><span>Categoria</span>
+              <select value={form.category} onChange={e=>setForm(p=>({...p,category:e.target.value}))} className={FAQ_FIELD}>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>
             </label>
-            <label className="text-sm">Prioridade
-              <select className={INPUT_CLASS} value={form.priority} onChange={e=>setForm(p=>({...p,priority:Number(e.target.value)}))}><option value={0}>Normal</option><option value={1}>Alta</option></select>
+            <label className="block space-y-2 text-sm font-medium"><span>Tipo de vigência</span>
+              <select className={FAQ_FIELD} value={form.validity_type} onChange={e=>setForm(p=>({...p,validity_type:e.target.value,valid_from:'',valid_until:'',weekdays:[]}))}>{Object.entries(TYPES).filter(([k])=>k!=='legacy'||form.validity_type==='legacy').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
             </label>
-            {['period','specific','recurring'].includes(form.validity_type)&&<label className="text-sm">{form.validity_type==='specific'?'Data específica':'Início da vigência'}<input type="date" className={INPUT_CLASS} value={form.valid_from} onChange={e=>setForm(p=>({...p,valid_from:e.target.value}))}/></label>}
-            {['period','recurring'].includes(form.validity_type)&&<label className="text-sm">Fim da vigência<input type="date" className={INPUT_CLASS} value={form.valid_until} min={form.valid_from||undefined} onChange={e=>setForm(p=>({...p,valid_until:e.target.value}))}/></label>}
+            {['period','specific','recurring'].includes(form.validity_type)&&<label className="block space-y-2 text-sm font-medium"><span>{form.validity_type==='specific'?'Data específica':'Início da vigência'}</span><input type="date" className={FAQ_FIELD} value={form.valid_from} onChange={e=>setForm(p=>({...p,valid_from:e.target.value}))}/></label>}
+            {['period','recurring'].includes(form.validity_type)&&<label className="block space-y-2 text-sm font-medium"><span>Fim da vigência</span><input type="date" className={FAQ_FIELD} value={form.valid_until} min={form.valid_from||undefined} onChange={e=>setForm(p=>({...p,valid_until:e.target.value}))}/></label>}
           </div>
-          {['period','recurring'].includes(form.validity_type)&&<fieldset className="mt-3"><legend className="text-sm">Dias aplicáveis</legend><div className="flex flex-wrap gap-2 mt-2">{DAYS.map((d,i)=><button type="button" key={d} aria-pressed={form.weekdays.includes(i)} className={`rounded-lg border px-3 py-2 text-sm ${form.weekdays.includes(i)?'bg-amber-600 text-white':'border-gray-300'}`} onClick={()=>setForm(p=>({...p,weekdays:p.weekdays.includes(i)?p.weekdays.filter(x=>x!==i):[...p.weekdays,i]}))}>{d}</button>)}</div></fieldset>}
-          <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={e=>setForm(p=>({...p,is_active:e.target.checked}))}/> Informação ativa</label>
-          <fieldset className="mt-3 rounded-lg border border-gray-300 p-3 dark:border-gray-700">
-            <legend className="px-1 text-sm">Horários aplicáveis (opcional)</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-sm">Horário inicial<input type="time" className={INPUT_CLASS} value={form.start_time} onChange={e=>setForm(p=>({...p,start_time:e.target.value}))}/></label>
-              <label className="text-sm">Horário final<input type="time" className={INPUT_CLASS} value={form.end_time} onChange={e=>setForm(p=>({...p,end_time:e.target.value}))}/></label>
+          {['period','recurring'].includes(form.validity_type)&&<fieldset><legend className="text-sm font-medium">Dias aplicáveis</legend><div className="mt-3 grid grid-cols-7 gap-1 sm:gap-2">{DAYS.map((d,i)=><button type="button" key={d} aria-pressed={form.weekdays.includes(i)} className={`rounded-xl py-3 text-xs sm:text-sm ${form.weekdays.includes(i)?'bg-amber-600 text-white':'text-gray-600 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-800'}`} onClick={()=>setForm(p=>({...p,weekdays:p.weekdays.includes(i)?p.weekdays.filter(x=>x!==i):[...p.weekdays,i]}))}>{d}</button>)}</div></fieldset>}
+          <section className="space-y-4 rounded-2xl border border-gray-200 p-4 dark:border-neutral-700">
+            <h4 className="text-base font-semibold">Horários aplicáveis</h4>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block space-y-2 text-sm font-medium"><span>Horário inicial</span><input type="time" className={FAQ_FIELD} value={form.start_time} onChange={e=>setForm(p=>({...p,start_time:e.target.value}))}/></label>
+              <label className="block space-y-2 text-sm font-medium"><span>Horário final</span><input type="time" className={FAQ_FIELD} value={form.end_time} onChange={e=>setForm(p=>({...p,end_time:e.target.value}))}/></label>
             </div>
-            {form.start_time && form.end_time && form.end_time < form.start_time && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Termina no dia seguinte.</p>}
-            <p className="mt-2 text-xs text-gray-500">Deixe ambos vazios para não restringir por horário.</p>
-          </fieldset>
-          <textarea
-            value={form.answer}
-            onChange={(e) => setForm((p) => ({ ...p, answer: e.target.value }))}
-            rows={4}
-            placeholder="Conteúdo que a IA pode usar para responder..."
-            className={`${INPUT_CLASS} mt-3`}
-          />
+            {form.start_time && form.end_time && form.end_time < form.start_time && <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400"><MdNightlightRound size={20}/>Termina no dia seguinte.</p>}
+            <p className="text-sm text-gray-500 dark:text-neutral-400">Deixe ambos vazios para não restringir por horário.</p>
+          </section>
+          <label className="block space-y-2 text-sm font-medium"><span>Conteúdo da informação</span>
+            <textarea value={form.answer} onChange={e=>setForm(p=>({...p,answer:e.target.value}))} rows={5} placeholder="Conteúdo que a IA pode usar para responder..." className={FAQ_FIELD.replace('rounded-full','rounded-xl')}/>
+          </label>
+          <fieldset><legend className="text-sm font-medium">Prioridade</legend><div className="mt-3 flex gap-6">{[0,1].map(p=><label key={p} className="flex items-center gap-2 text-sm"><input type="radio" name="faq-priority" className="h-5 w-5 accent-amber-600" checked={form.priority===p} onChange={()=>setForm(v=>({...v,priority:p}))}/>{p?'Alta':'Normal'}</label>)}</div></fieldset>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-amber-600" checked={form.is_active} onChange={e=>setForm(p=>({...p,is_active:e.target.checked}))}/> Informação ativa</label>
+          <div className="border-t border-gray-200 dark:border-neutral-700"/>
           <div className="mt-3 flex justify-end gap-2">
             <button
               type="button"
@@ -275,7 +256,7 @@ export default function InfoTab({
                 setShowForm(false);
                 setForm(EMPTY_FORM);
               }}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800"
             >
               Cancelar
             </button>
