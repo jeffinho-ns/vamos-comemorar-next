@@ -25,9 +25,17 @@ const CATEGORY_BADGE: Record<string, string> = {
   fila: 'bg-sky-100 text-sky-700',
 };
 
-type FormState = { id?: number; topic: string; answer: string; category: string };
+type Validity = { validity_type: string; valid_from: string; valid_until: string; weekdays: number[]; priority: number; is_active: boolean };
+type FormState = { id?: number; topic: string; answer: string; category: string } & Validity;
+const DEFAULT_VALIDITY: Validity = { validity_type: 'permanent', valid_from: '', valid_until: '', weekdays: [], priority: 0, is_active: true };
+const TYPES: Record<string,string> = {legacy:'Legado', permanent:'Permanente', period:'Período', specific:'Data específica', recurring:'Recorrente'};
+const DAYS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+function readValidity(info: EstablishmentInfo): Validity {
+ const v = info as EstablishmentInfo & Partial<Validity>;
+ return {...DEFAULT_VALIDITY, validity_type:v.validity_type || 'legacy', valid_from:String(v.valid_from || '').slice(0,10), valid_until:String(v.valid_until || '').slice(0,10), weekdays:v.weekdays || [], priority:v.priority || 0, is_active:v.is_active !== false};
+}
 
-const EMPTY_FORM: FormState = { topic: '', answer: '', category: 'geral' };
+const EMPTY_FORM: FormState = { topic: '', answer: '', category: 'geral', ...DEFAULT_VALIDITY };
 
 export default function InfoTab({
   establishmentId,
@@ -54,7 +62,7 @@ export default function InfoTab({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/api/admin/establishments/${establishmentId}/faqs`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/establishments/${establishmentId}/faqs?include_inactive=true`, {
         headers: getAuthHeaders(),
       });
       const json = await res.json();
@@ -78,7 +86,7 @@ export default function InfoTab({
   };
 
   const openEdit = (info: EstablishmentInfo) => {
-    setForm({ id: info.id, topic: info.topic, answer: info.answer, category: info.category || 'geral' });
+    setForm({ id: info.id, topic: info.topic, answer: info.answer, category: info.category || 'geral', ...readValidity(info) });
     setShowForm(true);
     setSuccess(null);
   };
@@ -96,7 +104,7 @@ export default function InfoTab({
       const res = await fetch(isEdit ? `${baseUrl()}/${form.id}` : baseUrl(), {
         method: isEdit ? 'PUT' : 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ topic: form.topic, answer: form.answer, category: form.category }),
+        body: JSON.stringify({ ...form, valid_from: form.valid_from || null, valid_until: form.valid_until || null }),
       });
       const json = await res.json();
       if (!res.ok || !json?.success) throw new Error(json?.message || 'Falha ao salvar.');
@@ -215,6 +223,20 @@ export default function InfoTab({
               ))}
             </select>
           </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-sm">Tipo de vigência
+              <select className={INPUT_CLASS} value={form.validity_type} onChange={e=>setForm(p=>({...p,validity_type:e.target.value,valid_from:'',valid_until:'',weekdays:[]}))}>
+                {Object.entries(TYPES).filter(([k])=>k!=='legacy'||form.validity_type==='legacy').map(([k,v])=><option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <label className="text-sm">Prioridade
+              <select className={INPUT_CLASS} value={form.priority} onChange={e=>setForm(p=>({...p,priority:Number(e.target.value)}))}><option value={0}>Normal</option><option value={1}>Alta</option></select>
+            </label>
+            {['period','specific','recurring'].includes(form.validity_type)&&<label className="text-sm">{form.validity_type==='specific'?'Data específica':'Início da vigência'}<input type="date" className={INPUT_CLASS} value={form.valid_from} onChange={e=>setForm(p=>({...p,valid_from:e.target.value}))}/></label>}
+            {['period','recurring'].includes(form.validity_type)&&<label className="text-sm">Fim da vigência<input type="date" className={INPUT_CLASS} value={form.valid_until} min={form.valid_from||undefined} onChange={e=>setForm(p=>({...p,valid_until:e.target.value}))}/></label>}
+          </div>
+          {['period','recurring'].includes(form.validity_type)&&<fieldset className="mt-3"><legend className="text-sm">Dias aplicáveis</legend><div className="flex flex-wrap gap-2 mt-2">{DAYS.map((d,i)=><button type="button" key={d} aria-pressed={form.weekdays.includes(i)} className={`rounded-lg border px-3 py-2 text-sm ${form.weekdays.includes(i)?'bg-amber-600 text-white':'border-gray-300'}`} onClick={()=>setForm(p=>({...p,weekdays:p.weekdays.includes(i)?p.weekdays.filter(x=>x!==i):[...p.weekdays,i]}))}>{d}</button>)}</div></fieldset>}
+          <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={e=>setForm(p=>({...p,is_active:e.target.checked}))}/> Informação ativa</label>
           <textarea
             value={form.answer}
             onChange={(e) => setForm((p) => ({ ...p, answer: e.target.value }))}
@@ -284,6 +306,8 @@ export default function InfoTab({
               </div>
               <p className="text-sm font-semibold text-gray-900">{formatFaqTopicLabel(info.topic)}</p>
               <p className="mt-1 line-clamp-4 text-xs text-gray-500">{info.answer}</p>
+              <p className="mt-2 text-xs text-gray-500">{TYPES[readValidity(info).validity_type]} · {readValidity(info).is_active?'Ativa':'Inativa'} · {readValidity(info).priority?'Alta prioridade':'Prioridade normal'}</p>
+              <p className="text-xs text-gray-500">{[readValidity(info).valid_from,readValidity(info).valid_until].filter(Boolean).join(' — ')} {readValidity(info).weekdays.map(d=>DAYS[d]).join(' · ')}</p>
             </div>
           ))}
         </div>
