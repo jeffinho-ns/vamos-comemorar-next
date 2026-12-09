@@ -37,6 +37,17 @@ function readValidity(info: EstablishmentInfo): Validity {
 
 const EMPTY_FORM: FormState = { topic: '', answer: '', category: 'geral', ...DEFAULT_VALIDITY };
 
+function validityStatus(info: EstablishmentInfo) {
+ const v = readValidity(info);
+ if (!v.is_active) return 'Inativa';
+ if (v.validity_type === 'legacy') return 'Legado';
+ const today = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const part = (type:string) => today.find(p=>p.type===type)?.value || '';
+ const iso = [part('year'),part('month'),part('day')].join('-');
+ if (v.valid_from && iso < v.valid_from) return 'Futura';
+ if (v.valid_until && iso > v.valid_until) return 'Expirada';
+ return 'Vigente';
+}
 export default function InfoTab({
   establishmentId,
   establishmentName = '',
@@ -50,6 +61,7 @@ export default function InfoTab({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [filter, setFilter] = useState('todas');
+  const [statusFilter, setStatusFilter] = useState('Todas');
   const [showForm, setShowForm] = useState(false);
   const [showTest, setShowTest] = useState(false);
   const [testFocus, setTestFocus] = useState('');
@@ -134,7 +146,7 @@ export default function InfoTab({
     }
   };
 
-  const visible = filter === 'todas' ? items : items.filter((i) => (i.category || 'geral') === filter);
+  const visible = items.filter(i => (filter === 'todas' || (i.category || 'geral') === filter) && (statusFilter === 'Todas' || validityStatus(i) === statusFilter));
 
   return (
     <div className="space-y-5">
@@ -201,6 +213,9 @@ export default function InfoTab({
         ))}
       </div>
 
+      <div className="flex flex-wrap gap-2" aria-label="Filtrar por vigência">
+        {['Todas','Vigente','Futura','Expirada','Inativa','Legado'].map(status => <button key={status} type="button" aria-pressed={statusFilter===status} onClick={()=>setStatusFilter(status)} className={`rounded-full border px-3 py-1.5 text-sm ${statusFilter===status?'border-amber-500 text-amber-700':'border-gray-300 text-gray-500'}`}>{status}</button>)}
+      </div>
       {showForm && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -306,7 +321,7 @@ export default function InfoTab({
               </div>
               <p className="text-sm font-semibold text-gray-900">{formatFaqTopicLabel(info.topic)}</p>
               <p className="mt-1 line-clamp-4 text-xs text-gray-500">{info.answer}</p>
-              <p className="mt-2 text-xs text-gray-500">{TYPES[readValidity(info).validity_type]} · {readValidity(info).is_active?'Ativa':'Inativa'} · {readValidity(info).priority?'Alta prioridade':'Prioridade normal'}</p>
+              <p className="mt-2 text-xs text-gray-500">{TYPES[readValidity(info).validity_type]} · {validityStatus(info)} · {readValidity(info).priority?'Alta prioridade':'Prioridade normal'}</p>
               <p className="text-xs text-gray-500">{[readValidity(info).valid_from,readValidity(info).valid_until].filter(Boolean).join(' — ')} {readValidity(info).weekdays.map(d=>DAYS[d]).join(' · ')}</p>
             </div>
           ))}
