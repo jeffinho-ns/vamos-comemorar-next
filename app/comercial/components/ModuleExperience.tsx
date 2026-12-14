@@ -205,6 +205,34 @@ function ReservationsPreview() {
   );
 }
 
+function WhatsAppPreview() {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+      <div className="flex items-center justify-between bg-slate-950 px-4 py-3 text-white"><span className="text-sm font-semibold">Atendimento · Caixa de entrada</span><span className="rounded-full bg-emerald-400/15 px-2 py-1 text-xs text-emerald-200">Prévia ilustrativa</span></div>
+      <div className="grid min-h-[260px] md:grid-cols-[0.8fr_1.2fr]">
+        <div className="border-r border-slate-100 p-3">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Conversas recentes</p>
+          {['Mariana · Reserva para sábado', 'Rafael · Horário de funcionamento', 'Camila · Cardápio'].map((x, i) => <div key={x} className={i === 0 ? 'rounded-xl bg-orange-50 p-3' : 'border-b border-slate-100 p-3'}><p className="text-xs font-semibold">{x}</p><p className="mt-1 text-[11px] text-slate-500">{i === 0 ? 'Preciso de uma mesa para 4…' : i === 1 ? 'Vocês abrem hoje?' : 'Pode enviar o link?'}</p></div>)}
+        </div>
+        <div className="flex flex-col justify-between bg-slate-50 p-4">
+          <div><p className="text-sm font-semibold">Mariana</p><p className="text-[11px] text-slate-400">Conversa de demonstração</p><div className="mt-5 space-y-3"><p className="mr-8 rounded-2xl rounded-tl-sm bg-white p-3 text-xs text-slate-700 shadow-sm">Olá! Gostaria de reservar uma mesa para sábado.</p><p className="ml-8 rounded-2xl rounded-tr-sm bg-emerald-100 p-3 text-xs text-slate-700">Claro! Posso ajudar com a disponibilidade e os detalhes da sua reserva.</p></div></div>
+          <div className="mt-5 rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-400">Escreva uma mensagem…</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CheckinPreview() {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+      <div className="flex items-center justify-between bg-slate-950 px-4 py-3 text-white"><span className="text-sm font-semibold">Recepção · Lista de convidados</span><span className="rounded-full bg-emerald-400/15 px-2 py-1 text-xs text-emerald-200">Prévia ilustrativa</span></div>
+      <div className="grid grid-cols-3 gap-2 p-4">{[['Na lista','248'],['Presentes','126'],['Aguardando','122']].map(x=><div key={x[0]} className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] text-slate-500">{x[0]}</p><p className="mt-1 text-2xl font-bold">{x[1]}</p></div>)}</div>
+      <div className="space-y-2 px-4 pb-4">{[['Ana Costa','Convidado VIP','Validado'],['Pedro Lima','Lista geral','Aguardando'],['Julia Martins','Convidado VIP','Validado']].map((x,i)=><div key={x[0]} className="flex items-center gap-3 rounded-xl border border-slate-100 p-3"><span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-lg">▦</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{x[0]}</p><p className="text-xs text-slate-500">{x[1]}</p></div><span className={x[2]==='Validado'?'rounded-full bg-emerald-50 px-2 py-1 text-[10px] text-emerald-800':'rounded-full bg-amber-50 px-2 py-1 text-[10px] text-amber-800'}>{x[2]}</span></div>)}</div>
+    </div>
+  );
+}
+
 function GenericPreview({ story }: { story: Story }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
@@ -243,7 +271,7 @@ export function ModuleExperience({ item, demo }: { item: CatalogItem; demo: bool
           {selectable ? <Link href="/comercial/contratar" className="mt-6 inline-flex rounded-full bg-orange-600 px-6 py-3 font-semibold text-white hover:bg-orange-700">Adicionar à minha seleção</Link> : <p className="mt-6 inline-flex rounded-full bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-600">Disponibilidade sob consulta ou em preparação</p>}
         </div>
         <div className="rounded-[2rem] border border-orange-100 bg-gradient-to-br from-orange-50 via-white to-slate-100 p-4 md:p-6">
-          {item.key === 'cardapio' ? <MenuPreview /> : item.key === 'reservas' ? <ReservationsPreview /> : <GenericPreview story={story} />}
+          {item.key === 'cardapio' ? <MenuPreview /> : item.key === 'reservas' ? <ReservationsPreview /> : item.key === 'whatsapp' || item.key === 'sol' || item.key === 'campanhas' ? <WhatsAppPreview /> : item.key === 'checkin' ? <CheckinPreview /> : <GenericPreview story={story} />}
           <p className="mt-3 text-center text-xs text-slate-500">Prévia ilustrativa para explicar o fluxo. Não representa dados nem captura de um cliente real.</p>
         </div>
       </section>
