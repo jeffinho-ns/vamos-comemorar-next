@@ -50,12 +50,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 md:grid-cols-3">
           <div>
             <p className="font-semibold">Agilizaiapp</p>
-            <p className="mt-2 text-sm text-slate-600">Portal comercial em desenvolvimento isolado. Não ativa módulos pagos.</p>
+            <p className="mt-2 text-sm text-slate-600">Soluções modulares para organizar a operação e melhorar a experiência dos seus clientes.</p>
           </div>
           <div className="text-sm text-slate-600">
             <p className="font-medium text-slate-900">Institucional</p>
-            <p className="mt-2">Suporte preparado nesta fase, sem envio de mensagem.</p>
-            <p>Pagamento ainda não está disponível.</p>
+            <p className="mt-2">Conheça os módulos e consulte nossa equipe sobre disponibilidade, implantação e condições comerciais.</p>
           </div>
           <div className="text-sm text-slate-600">
             <p className="font-medium text-slate-900">Já opera conosco</p>
