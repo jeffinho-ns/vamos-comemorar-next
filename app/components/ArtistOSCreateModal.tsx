@@ -177,7 +177,8 @@ export default function ArtistOSCreateModal({
       onClose();
     } catch (error) {
       console.error('Erro ao salvar:', error);
-      alert('Erro ao salvar os dados. Tente novamente.');
+      const message = error instanceof Error ? error.message : 'Erro desconhecido ao salvar a OS.';
+      alert(message);
     } finally {
       setLoading(false);
     }
