@@ -638,8 +638,28 @@ export default function DetalhesOperacionaisPage() {
               } catch {
                 errorData = { error: errorText || 'Erro desconhecido' };
               }
-              console.error('❌ Erro da API:', errorData);
-              throw new Error(errorData.error || `Erro ao criar OS: ${response.status} ${response.statusText}`);
+              console.error('❌ Erro da API ao criar OS:', {
+                status: response.status,
+                statusText: response.statusText,
+                error: errorData.error,
+                details: errorData.details,
+                hint: errorData.hint,
+                code: errorData.code,
+                response: errorData,
+              });
+
+              const detailParts = [
+                errorData.error || `Erro ao criar OS: ${response.status} ${response.statusText}`,
+                typeof errorData.details === 'string'
+                  ? errorData.details
+                  : errorData.details
+                    ? JSON.stringify(errorData.details)
+                    : null,
+                errorData.hint || null,
+                errorData.code ? `Código: ${errorData.code}` : null,
+              ].filter(Boolean);
+
+              throw new Error(detailParts.join('\\n'));
             }
 
             const result = await response.json();
@@ -650,7 +670,14 @@ export default function DetalhesOperacionaisPage() {
             throw error;
           }
         }}
-        establishments={establishments}
+        establishments={establishmentPermissions.getFilteredEstablishments(establishments)}
+        defaultEstablishmentId={
+          selectedEstablishment ||
+          establishmentPermissions.getDefaultEstablishmentId() ||
+          (establishmentPermissions.getFilteredEstablishments(establishments).length === 1
+            ? Number(establishmentPermissions.getFilteredEstablishments(establishments)[0].id)
+            : null)
+        }
       />
     </div>
     </AdminSaasGuard>

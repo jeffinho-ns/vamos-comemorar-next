@@ -73,18 +73,22 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    if (!body.artistic_attraction || body.artistic_attraction.trim() === '') {
-      return NextResponse.json(
-        { error: 'Atrativo artístico é obrigatório' },
-        { status: 400 }
-      );
-    }
-    
-    if (!body.ticket_prices || body.ticket_prices.trim() === '') {
-      return NextResponse.json(
-        { error: 'Informações de preços são obrigatórias' },
-        { status: 400 }
-      );
+    // OS tipadas têm seus próprios campos. Os campos de divulgação abaixo
+    // só são obrigatórios no cadastro legado (sem os_type).
+    if (!body.os_type) {
+      if (!body.artistic_attraction || String(body.artistic_attraction).trim() === '') {
+        return NextResponse.json(
+          { error: 'Atrativo artístico é obrigatório' },
+          { status: 400 }
+        );
+      }
+
+      if (!body.ticket_prices || String(body.ticket_prices).trim() === '') {
+        return NextResponse.json(
+          { error: 'Informações de preços são obrigatórias' },
+          { status: 400 }
+        );
+      }
     }
     
     const token = request.headers.get('authorization');

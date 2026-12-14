@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { MdAdd, MdDelete, MdEdit } from 'react-icons/md';
+import { MdAdd, MdDelete, MdEdit, MdNightlightRound } from 'react-icons/md';
 import { EstablishmentInfo } from '@/app/types/aiAssistant';
 import { formatFaqTopicLabel } from '@/app/types/faqTopics';
-import { FeedbackBanner, INPUT_CLASS, SectionHeader, getApiBaseUrl, getAuthHeaders } from './shared';
+import { FeedbackBanner, SectionHeader, getApiBaseUrl, getAuthHeaders } from './shared';
 import InfoTestPanel from './InfoTestPanel';
 
+const FAQ_FIELD = 'block w-full min-w-0 rounded-full border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-900 outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 dark:border-neutral-600 dark:text-neutral-100 dark:[color-scheme:dark]';
 const CATEGORIES = [
   { value: 'geral', label: 'Geral' },
   { value: 'evento', label: 'Evento' },
@@ -25,10 +26,29 @@ const CATEGORY_BADGE: Record<string, string> = {
   fila: 'bg-sky-100 text-sky-700',
 };
 
-type FormState = { id?: number; topic: string; answer: string; category: string };
+type Validity = { validity_type: string; valid_from: string; valid_until: string; weekdays: number[]; priority: number; is_active: boolean; start_time: string; end_time: string };
+type FormState = { id?: number; topic: string; answer: string; category: string } & Validity;
+const DEFAULT_VALIDITY: Validity = { validity_type: 'permanent', valid_from: '', valid_until: '', weekdays: [], priority: 0, is_active: true, start_time: '', end_time: '' };
+const TYPES: Record<string,string> = {legacy:'Legado', permanent:'Permanente', period:'Período', specific:'Data específica', recurring:'Recorrente'};
+const DAYS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+function readValidity(info: EstablishmentInfo): Validity {
+ const v = info as EstablishmentInfo & Partial<Validity>;
+ return {...DEFAULT_VALIDITY, validity_type:v.validity_type || 'legacy', valid_from:String(v.valid_from || '').slice(0,10), valid_until:String(v.valid_until || '').slice(0,10), weekdays:v.weekdays || [], priority:v.priority || 0, is_active:v.is_active !== false, start_time:String(v.start_time || '').slice(0,5), end_time:String(v.end_time || '').slice(0,5)};
+}
 
-const EMPTY_FORM: FormState = { topic: '', answer: '', category: 'geral' };
+const EMPTY_FORM: FormState = { topic: '', answer: '', category: 'geral', ...DEFAULT_VALIDITY };
 
+function validityStatus(info: EstablishmentInfo) {
+ const v = readValidity(info);
+ if (!v.is_active) return 'Inativa';
+ if (v.validity_type === 'legacy') return 'Legado';
+ const today = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const part = (type:string) => today.find(p=>p.type===type)?.value || '';
+ const iso = [part('year'),part('month'),part('day')].join('-');
+ if (v.valid_from && iso < v.valid_from) return 'Futura';
+ if (v.valid_until && iso > v.valid_until) return 'Expirada';
+ return 'Vigente';
+}
 export default function InfoTab({
   establishmentId,
   establishmentName = '',
@@ -42,6 +62,7 @@ export default function InfoTab({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [filter, setFilter] = useState('todas');
+  const [statusFilter, setStatusFilter] = useState('Todas');
   const [showForm, setShowForm] = useState(false);
   const [showTest, setShowTest] = useState(false);
   const [testFocus, setTestFocus] = useState('');
@@ -54,7 +75,7 @@ export default function InfoTab({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/api/admin/establishments/${establishmentId}/faqs`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/establishments/${establishmentId}/faqs?include_inactive=true`, {
         headers: getAuthHeaders(),
       });
       const json = await res.json();
@@ -78,7 +99,7 @@ export default function InfoTab({
   };
 
   const openEdit = (info: EstablishmentInfo) => {
-    setForm({ id: info.id, topic: info.topic, answer: info.answer, category: info.category || 'geral' });
+    setForm({ id: info.id, topic: info.topic, answer: info.answer, category: info.category || 'geral', ...readValidity(info) });
     setShowForm(true);
     setSuccess(null);
   };
@@ -96,7 +117,7 @@ export default function InfoTab({
       const res = await fetch(isEdit ? `${baseUrl()}/${form.id}` : baseUrl(), {
         method: isEdit ? 'PUT' : 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ topic: form.topic, answer: form.answer, category: form.category }),
+        body: JSON.stringify({ ...form, valid_from: form.valid_from || null, valid_until: form.valid_until || null, start_time: form.start_time || null, end_time: form.end_time || null }),
       });
       const json = await res.json();
       if (!res.ok || !json?.success) throw new Error(json?.message || 'Falha ao salvar.');
@@ -126,7 +147,7 @@ export default function InfoTab({
     }
   };
 
-  const visible = filter === 'todas' ? items : items.filter((i) => (i.category || 'geral') === filter);
+  const visible = items.filter(i => (filter === 'todas' || (i.category || 'geral') === filter) && (statusFilter === 'Todas' || validityStatus(i) === statusFilter));
 
   return (
     <div className="space-y-5">
@@ -193,35 +214,41 @@ export default function InfoTab({
         ))}
       </div>
 
+      <div className="flex flex-wrap gap-2" aria-label="Filtrar por vigência">
+        {['Todas','Vigente','Futura','Expirada','Inativa','Legado'].map(status => <button key={status} type="button" aria-pressed={statusFilter===status} onClick={()=>setStatusFilter(status)} className={`rounded-full border px-3 py-1.5 text-sm ${statusFilter===status?'border-amber-500 text-amber-700':'border-gray-300 text-gray-500'}`}>{status}</button>)}
+      </div>
       {showForm && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              value={form.topic}
-              onChange={(e) => setForm((p) => ({ ...p, topic: e.target.value }))}
-              placeholder="Título (ex.: Estacionamento)"
-              className={INPUT_CLASS}
-            />
-            <select
-              value={form.category}
-              onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-              className={INPUT_CLASS}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+        <div className="space-y-5 rounded-xl border border-gray-200 bg-white p-4 text-gray-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 sm:p-6">
+          <h3 className="border-b border-gray-200 pb-5 text-xl font-semibold dark:border-neutral-700">{form.id ? 'Editar informação' : 'Nova informação'}</h3>
+          <label className="block space-y-2 text-sm font-medium"><span>Título da informação</span>
+            <input type="text" value={form.topic} onChange={e=>setForm(p=>({...p,topic:e.target.value}))} placeholder="Programação musical" className={FAQ_FIELD}/>
+          </label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="block space-y-2 text-sm font-medium"><span>Categoria</span>
+              <select value={form.category} onChange={e=>setForm(p=>({...p,category:e.target.value}))} className={FAQ_FIELD}>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>
+            </label>
+            <label className="block space-y-2 text-sm font-medium"><span>Tipo de vigência</span>
+              <select className={FAQ_FIELD} value={form.validity_type} onChange={e=>setForm(p=>({...p,validity_type:e.target.value,valid_from:'',valid_until:'',weekdays:[]}))}>{Object.entries(TYPES).filter(([k])=>k!=='legacy'||form.validity_type==='legacy').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+            </label>
+            {['period','specific','recurring'].includes(form.validity_type)&&<label className="block space-y-2 text-sm font-medium"><span>{form.validity_type==='specific'?'Data específica':'Início da vigência'}</span><input type="date" className={FAQ_FIELD} value={form.valid_from} onChange={e=>setForm(p=>({...p,valid_from:e.target.value}))}/></label>}
+            {['period','recurring'].includes(form.validity_type)&&<label className="block space-y-2 text-sm font-medium"><span>Fim da vigência</span><input type="date" className={FAQ_FIELD} value={form.valid_until} min={form.valid_from||undefined} onChange={e=>setForm(p=>({...p,valid_until:e.target.value}))}/></label>}
           </div>
-          <textarea
-            value={form.answer}
-            onChange={(e) => setForm((p) => ({ ...p, answer: e.target.value }))}
-            rows={4}
-            placeholder="Conteúdo que a IA pode usar para responder..."
-            className={`${INPUT_CLASS} mt-3`}
-          />
+          {['period','recurring'].includes(form.validity_type)&&<fieldset><legend className="text-sm font-medium">Dias aplicáveis</legend><div className="mt-3 grid grid-cols-7 gap-1 sm:gap-2">{DAYS.map((d,i)=><button type="button" key={d} aria-pressed={form.weekdays.includes(i)} className={`rounded-xl py-3 text-xs sm:text-sm ${form.weekdays.includes(i)?'bg-amber-600 text-white':'text-gray-600 hover:bg-gray-100 dark:text-neutral-300 dark:hover:bg-neutral-800'}`} onClick={()=>setForm(p=>({...p,weekdays:p.weekdays.includes(i)?p.weekdays.filter(x=>x!==i):[...p.weekdays,i]}))}>{d}</button>)}</div></fieldset>}
+          <section className="space-y-4 rounded-2xl border border-gray-200 p-4 dark:border-neutral-700">
+            <h4 className="text-base font-semibold">Horários aplicáveis</h4>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block space-y-2 text-sm font-medium"><span>Horário inicial</span><input type="time" className={FAQ_FIELD} value={form.start_time} onChange={e=>setForm(p=>({...p,start_time:e.target.value}))}/></label>
+              <label className="block space-y-2 text-sm font-medium"><span>Horário final</span><input type="time" className={FAQ_FIELD} value={form.end_time} onChange={e=>setForm(p=>({...p,end_time:e.target.value}))}/></label>
+            </div>
+            {form.start_time && form.end_time && form.end_time < form.start_time && <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400"><MdNightlightRound size={20}/>Termina no dia seguinte.</p>}
+            <p className="text-sm text-gray-500 dark:text-neutral-400">Deixe ambos vazios para não restringir por horário.</p>
+          </section>
+          <label className="block space-y-2 text-sm font-medium"><span>Conteúdo da informação</span>
+            <textarea value={form.answer} onChange={e=>setForm(p=>({...p,answer:e.target.value}))} rows={5} placeholder="Conteúdo que a IA pode usar para responder..." className={FAQ_FIELD.replace('rounded-full','rounded-xl')}/>
+          </label>
+          <fieldset><legend className="text-sm font-medium">Prioridade</legend><div className="mt-3 flex gap-6">{[0,1].map(p=><label key={p} className="flex items-center gap-2 text-sm"><input type="radio" name="faq-priority" className="h-5 w-5 accent-amber-600" checked={form.priority===p} onChange={()=>setForm(v=>({...v,priority:p}))}/>{p?'Alta':'Normal'}</label>)}</div></fieldset>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-amber-600" checked={form.is_active} onChange={e=>setForm(p=>({...p,is_active:e.target.checked}))}/> Informação ativa</label>
+          <div className="border-t border-gray-200 dark:border-neutral-700"/>
           <div className="mt-3 flex justify-end gap-2">
             <button
               type="button"
@@ -229,7 +256,7 @@ export default function InfoTab({
                 setShowForm(false);
                 setForm(EMPTY_FORM);
               }}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-neutral-600 dark:text-neutral-200 dark:hover:bg-neutral-800"
             >
               Cancelar
             </button>
@@ -284,6 +311,9 @@ export default function InfoTab({
               </div>
               <p className="text-sm font-semibold text-gray-900">{formatFaqTopicLabel(info.topic)}</p>
               <p className="mt-1 line-clamp-4 text-xs text-gray-500">{info.answer}</p>
+              <p className="mt-2 text-xs text-gray-500">{TYPES[readValidity(info).validity_type]} · {validityStatus(info)} · {readValidity(info).priority?'Alta prioridade':'Prioridade normal'}</p>
+              <p className="text-xs text-gray-500">{[readValidity(info).valid_from,readValidity(info).valid_until].filter(Boolean).join(' — ')} {readValidity(info).weekdays.map(d=>DAYS[d]).join(' · ')}</p>
+              {readValidity(info).start_time && <p className="text-xs text-gray-500">{readValidity(info).start_time} — {readValidity(info).end_time}{readValidity(info).end_time < readValidity(info).start_time ? ' (dia seguinte)' : ''}</p>}
             </div>
           ))}
         </div>

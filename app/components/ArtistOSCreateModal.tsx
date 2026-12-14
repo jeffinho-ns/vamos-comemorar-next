@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MdClose, MdSave } from 'react-icons/md';
 import ArtistOSDynamicForm, { DynamicField } from './ArtistOSDynamicForm';
@@ -10,13 +10,15 @@ interface ArtistOSCreateModalProps {
   onClose: () => void;
   onSave: (data: Record<string, any>) => Promise<void>;
   establishments: Array<{ id: number | string; name: string }>;
+  defaultEstablishmentId?: number | null;
 }
 
 export default function ArtistOSCreateModal({
   isOpen,
   onClose,
   onSave,
-  establishments
+  establishments,
+  defaultEstablishmentId = null
 }: ArtistOSCreateModalProps) {
   const [formData, setFormData] = useState<Record<string, any>>({
     os_number: '',
@@ -27,6 +29,16 @@ export default function ArtistOSCreateModal({
   const [customFields, setCustomFields] = useState<DynamicField[]>([]);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // A página já resolve o estabelecimento permitido ao usuário.
+  // Reaproveitar essa seleção evita enviar a OS sem estabelecimento.
+  useEffect(() => {
+    if (!isOpen || !defaultEstablishmentId) return;
+    setFormData(prev => ({
+      ...prev,
+      establishment_id: prev.establishment_id || defaultEstablishmentId,
+    }));
+  }, [isOpen, defaultEstablishmentId]);
 
   const handleFieldChange = (key: string, value: string | number | null) => {
     setFormData(prev => ({ ...prev, [key]: value }));
@@ -165,7 +177,8 @@ export default function ArtistOSCreateModal({
       onClose();
     } catch (error) {
       console.error('Erro ao salvar:', error);
-      alert('Erro ao salvar os dados. Tente novamente.');
+      const message = error instanceof Error ? error.message : 'Erro desconhecido ao salvar a OS.';
+      alert(message);
     } finally {
       setLoading(false);
     }
