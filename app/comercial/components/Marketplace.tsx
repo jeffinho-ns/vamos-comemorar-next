@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CatalogItem, commercialFetch, formatCents } from '../lib/api';
+import { ModuleExperience } from './ModuleExperience';
 
 const AVAILABILITY: Record<string, string> = {
   public: 'Publicado',
@@ -61,26 +62,7 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
     if (!detail) {
       return <p className="mx-auto max-w-3xl px-5 py-16">Este módulo não está na vitrine.</p>;
     }
-    return (
-      <article className="mx-auto max-w-3xl px-5 py-16">
-        <p className="text-sm font-semibold text-orange-700">{AVAILABILITY[detail.availability] || detail.availability}</p>
-        <h1 className="mt-2 text-4xl font-semibold">{detail.name}</h1>
-        <p className="mt-4 text-lg text-slate-600">{detail.summary}</p>
-        <p className="mt-6 text-2xl font-semibold">{detail.price ? `${formatCents(detail.price.unitCents)} / mês` : 'Sem preço publicado'}</p>
-        <p className="mt-2 text-sm text-slate-500">{detail.limitations}</p>
-        <h2 className="mt-8 font-semibold">Funcionalidades</h2>
-        <ul className="mt-2 list-disc pl-5 text-slate-600">{detail.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
-        {detail.dependencies.length ? (
-          <>
-            <h2 className="mt-6 font-semibold">Dependências</h2>
-            <ul className="mt-2 text-slate-600">{detail.dependencies.map((edge) => (
-              <li key={`${edge.kind}-${edge.dependsOnKey}`}>{edge.kind}: {edge.dependsOnKey}</li>
-            ))}</ul>
-          </>
-        ) : null}
-        <Link href="/comercial/contratar" className="mt-8 inline-block rounded-full bg-orange-600 px-5 py-3 font-semibold text-white">Ir para a seleção</Link>
-      </article>
-    );
+    return <ModuleExperience item={detail} demo={demo} />;
   }
 
   return (
@@ -115,8 +97,12 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
                 <span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-800">{AVAILABILITY[item.availability]}</span>
               </div>
               <p className="mt-3 text-slate-600">{item.summary}</p>
+              {item.benefits?.length ? <ul className="mt-3 space-y-1 text-sm text-slate-600">{item.benefits.slice(0, 2).map((benefit) => <li key={benefit}>✓ {benefit}</li>)}</ul> : null}
               <p className="mt-4 font-semibold">{item.price ? `${formatCents(item.price.unitCents)} / mês` : 'Sob consulta ou sem preço'}</p>
-              <Link href={`/comercial/modulos/${item.key}`} className="mt-4 inline-block text-orange-700 underline">Ver detalhes</Link>
+              <div className="mt-5 flex flex-wrap items-center gap-4">
+                <Link href={`/comercial/modulos/${item.key}`} className="inline-flex rounded-full bg-slate-950 px-4 py-2 text-sm font-semibold text-white">Ver como funciona</Link>
+                {item.selectable ? <Link href="/comercial/contratar" className="text-sm font-semibold text-orange-700 underline">Adicionar à seleção</Link> : null}
+              </div>
             </article>
           ))}
         </div>
