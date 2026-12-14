@@ -234,13 +234,20 @@ export function Journey() {
           <h1 className="text-3xl font-semibold">Escolha os módulos</h1>
           {items.length === 0 ? <p className="text-slate-600">Nenhum módulo selecionável. A vitrine pública está vazia.</p> : null}
           {items.map((item) => (
-            <label key={item.key} className={`flex items-center justify-between rounded-2xl border bg-white px-4 py-3 ${item.selectable ? '' : 'opacity-60'}`}>
-              <span>
-                <input type="checkbox" className="mr-3" disabled={!item.selectable} checked={selected.includes(item.key)} onChange={() => toggle(item.key)} />
-                {item.name}
-              </span>
-              <span>{item.price ? formatCents(item.price.unitCents) : 'sem preço'}</span>
-            </label>
+            <article key={item.key} className={`rounded-2xl border bg-white p-4 ${item.selectable ? 'border-orange-100' : 'border-slate-200 opacity-80'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex min-w-0 flex-1 items-center gap-3">
+                  <input type="checkbox" disabled={!item.selectable} checked={selected.includes(item.key)} onChange={() => toggle(item.key)} />
+                  <span className="font-semibold">{item.name}</span>
+                </label>
+                <span className="text-sm font-semibold">{item.price ? formatCents(item.price.unitCents) + ' / mês' : 'Sob consulta'}</span>
+              </div>
+              <p className="mt-2 pl-6 text-sm text-slate-600">{item.summary}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-3 pl-6">
+                <a href={`/comercial/modulos/${item.key}`} target="_blank" rel="noreferrer" className="text-sm font-semibold text-orange-700 underline">Ver demonstração e como funciona</a>
+                {!item.selectable ? <span className="text-xs text-slate-500">Não disponível para contratação nesta etapa</span> : null}
+              </div>
+            </article>
           ))}
           <button type="button" disabled={loading || selected.length === 0} onClick={saveModules} className="rounded-full bg-orange-600 px-5 py-3 font-semibold text-white disabled:opacity-50">
             {loading ? 'Calculando…' : 'Continuar'}
