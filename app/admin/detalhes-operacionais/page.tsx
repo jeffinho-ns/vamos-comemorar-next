@@ -650,7 +650,14 @@ export default function DetalhesOperacionaisPage() {
             throw error;
           }
         }}
-        establishments={establishments}
+        establishments={establishmentPermissions.getFilteredEstablishments(establishments)}
+        defaultEstablishmentId={
+          selectedEstablishment ||
+          establishmentPermissions.getDefaultEstablishmentId() ||
+          (establishmentPermissions.getFilteredEstablishments(establishments).length === 1
+            ? Number(establishmentPermissions.getFilteredEstablishments(establishments)[0].id)
+            : null)
+        }
       />
     </div>
     </AdminSaasGuard>
