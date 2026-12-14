@@ -3,7 +3,7 @@ name: Next.js CI
 on:
   # Runs on pushes targeting the default branch
   push:
-    branches: ["main"]
+    branches: ["main", "saas-fase-3"]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
