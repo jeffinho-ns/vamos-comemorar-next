@@ -1,11 +1,21 @@
 import Link from 'next/link';
 
+const MODULES = [
+  { key: 'cardapio', title: 'Cardápio digital', category: 'Experiência do cliente', description: 'Categorias, itens, fotos, preços e disponibilidade em um cardápio que sua equipe consegue atualizar.', result: 'Atualize o menu sem refazer arquivos.' },
+  { key: 'reservas', title: 'Reservas de mesas', category: 'Operação', description: 'Agenda, áreas, mesas, capacidade, bloqueios, lista de espera e atendimento de quem chega.', result: 'Tenha mais controle sobre a ocupação.' },
+  { key: 'eventos', title: 'Eventos e listas', category: 'Eventos', description: 'Organize eventos e mantenha os convidados vinculados à ocasião.', result: 'Deixe a equipe alinhada antes da abertura.' },
+  { key: 'checkin', title: 'Check-in', category: 'Recepção', description: 'Apoie a conferência de convidados e o registro de presença.', result: 'Agilize a entrada do público.' },
+  { key: 'promoters', title: 'Promoters', category: 'Eventos', description: 'Organize responsáveis e vínculos da operação de promoters por evento.', result: 'Centralize o acompanhamento.' },
+  { key: 'whatsapp', title: 'Canal WhatsApp', category: 'Relacionamento', description: 'Acompanhe conversas e organize o atendimento do estabelecimento.', result: 'Dê continuidade ao relacionamento.' },
+  { key: 'sol', title: 'Agente SOL', category: 'Automação', description: 'Apoie respostas a dúvidas recorrentes usando as informações configuradas da casa.', result: 'Reduza tarefas repetitivas no atendimento.' },
+  { key: 'campanhas', title: 'Campanhas WhatsApp', category: 'Relacionamento', description: 'Planeje comunicações com contatos que autorizaram o recebimento.', result: 'Organize campanhas com responsabilidade.' },
+];
+
 const STEPS = [
-  ['Escolha seus módulos', 'A vitrine mostra só o que o catálogo autoriza. Internos não aparecem.'],
-  ['Crie sua conta', 'E-mail, telefone e senha. A verificação desta fase é simulada.'],
-  ['Configure seu estabelecimento', 'Dados preliminares da empresa. Nada operacional é criado.'],
-  ['Contrate sua assinatura', 'A revisão gera uma cotação. Ainda não há pagamento.'],
-  ['Comece a utilizar', 'O uso operacional só existe depois de uma contratação ativa, que esta fase não faz.'],
+  ['Conheça as soluções', 'Veja demonstrações ilustrativas e entenda como cada módulo se encaixa na rotina da sua casa.'],
+  ['Monte sua operação', 'Escolha os módulos adequados e identifique as dependências entre eles.'],
+  ['Configure seu estabelecimento', 'Defina os dados, horários, áreas, equipe e integrações necessárias.'],
+  ['Valide a contratação', 'Confira escopo, disponibilidade, valores e condições antes da ativação.'],
 ];
 
 const SEGMENTS = ['Restaurantes', 'Bares', 'Casas noturnas', 'Hamburguerias', 'Cafeterias', 'Espaços de eventos'];
@@ -13,115 +23,78 @@ const SEGMENTS = ['Restaurantes', 'Bares', 'Casas noturnas', 'Hamburguerias', 'C
 export default function ComercialHome() {
   return (
     <div>
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-[1.2fr_0.8fr] md:py-24">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-orange-700">Self-service</p>
-          <h1 className="mt-4 max-w-xl text-4xl font-semibold tracking-tight text-slate-950 md:text-6xl">
-            Monte o sistema de gestão do seu estabelecimento.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
-            Escolha os módulos de que precisa. O preço vem do catálogo do servidor. Nesta fase a jornada termina em uma cotação, sem cobrança e sem liberar o painel operacional.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/comercial/contratar" className="rounded-full bg-orange-600 px-5 py-3 font-semibold text-white">Começar agora</Link>
-            <Link href="/comercial/modulos" className="rounded-full border border-slate-300 bg-white px-5 py-3 font-semibold">Ver módulos</Link>
-          </div>
-        </div>
-        <div className="rounded-[2rem] border border-white/70 bg-white/60 p-4 shadow-xl shadow-orange-100/80 backdrop-blur">
-          <div className="rounded-[1.5rem] bg-slate-950 p-5 text-white">
-            <p className="text-sm text-orange-200">Painel conceitual</p>
-            <p className="mt-3 text-2xl font-semibold">Sua seleção</p>
-            <div className="mt-6 space-y-3">
-              <div className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3">
-                <span>Cardápio digital</span><span>referência</span>
-              </div>
-              <div className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3">
-                <span>Reservas</span><span>referência</span>
-              </div>
+      <section className="relative overflow-hidden border-b border-orange-100 bg-gradient-to-br from-[#fff7ed] via-white to-[#f1f5f9]">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-[1.05fr_0.95fr] md:py-24">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-[0.18em] text-orange-700">Tecnologia para bares e restaurantes</p>
+            <h1 className="mt-4 max-w-2xl text-4xl font-semibold tracking-tight text-slate-950 md:text-6xl">Sua operação mais organizada. Sua equipe mais eficiente.</h1>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">Conheça as ferramentas do Agilizaiapp para organizar cardápio, reservas, eventos, recepção e relacionamento com seus clientes — em módulos que acompanham a necessidade da sua casa.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/comercial/modulos" className="rounded-full bg-orange-600 px-6 py-3 font-semibold text-white shadow-lg shadow-orange-200 hover:bg-orange-700">Explorar módulos</Link>
+              <Link href="/comercial/contratar" className="rounded-full border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-800">Montar minha solução</Link>
             </div>
-            <p className="mt-6 text-sm text-slate-300">Ilustração. Não é um painel de um cliente real.</p>
+            <p className="mt-4 text-xs text-slate-500">Demonstrações ilustrativas. Disponibilidade, escopo e condições são confirmados antes da contratação.</p>
+          </div>
+          <div className="rounded-[2rem] border border-white bg-white/80 p-4 shadow-2xl shadow-slate-200/80 backdrop-blur">
+            <div className="overflow-hidden rounded-[1.5rem] bg-slate-950 p-5 text-white">
+              <div className="flex items-center justify-between"><span className="text-sm font-semibold">Agilizaiapp · Visão da operação</span><span className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs text-emerald-200">Exemplo visual</span></div>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                {[['Cardápio','Produtos e categorias'],['Reservas','Agenda e capacidade'],['Eventos','Listas e convidados'],['Relacionamento','WhatsApp e SOL']].map(([name,description])=><div key={name} className="rounded-2xl border border-white/10 bg-white/5 p-4"><p className="text-lg font-semibold">{name}</p><p className="mt-1 text-xs text-slate-300">{description}</p><div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full w-3/4 rounded-full bg-orange-400" /></div></div>)}
+              </div>
+              <p className="mt-5 text-xs text-slate-400">Composição ilustrativa dos módulos — não representa dados de um cliente.</p>
+            </div>
           </div>
         </div>
       </section>
 
-      <section id="solucoes" className="mx-auto max-w-6xl px-5 py-8">
-        <h2 className="text-3xl font-semibold">Soluções</h2>
-        <div className="mt-8 grid gap-4 md:grid-cols-3">
-          {[
-            ['Cardápio', 'Publicação do cardápio do estabelecimento, quando o módulo estiver contratado.'],
-            ['Reservas', 'Agenda de mesas e áreas. O preço de referência está no catálogo de desenvolvimento.'],
-            ['Sob consulta', 'Eventos, check-in, promoters e WhatsApp aparecem como consulta, sem preço publicado.'],
-          ].map(([title, text]) => (
-            <article key={title} className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm">
-              <h3 className="text-xl font-semibold">{title}</h3>
-              <p className="mt-3 text-slate-600">{text}</p>
+      <section id="solucoes" className="mx-auto max-w-6xl px-5 py-16">
+        <div className="max-w-2xl"><p className="text-sm font-bold uppercase tracking-widest text-orange-700">Conheça as soluções</p><h2 className="mt-2 text-3xl font-semibold text-slate-950 md:text-4xl">Ferramentas para cada etapa da experiência</h2><p className="mt-4 leading-relaxed text-slate-600">Explore o que cada módulo faz, veja exemplos de telas e entenda como ele pode apoiar sua equipe. Os exemplos são demonstrativos e não exibem informações de estabelecimentos reais.</p></div>
+        <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {MODULES.map((module) => (
+            <article key={module.key} className="group flex flex-col rounded-3xl border border-orange-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl hover:shadow-orange-100/70">
+              <p className="text-xs font-bold uppercase tracking-wider text-orange-700">{module.category}</p>
+              <h3 className="mt-3 text-xl font-semibold text-slate-950">{module.title}</h3>
+              <p className="mt-3 flex-1 leading-relaxed text-slate-600">{module.description}</p>
+              <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm font-medium text-slate-700">{module.result}</p>
+              <Link href={`/comercial/modulos/${module.key}`} className="mt-5 inline-flex items-center font-semibold text-orange-700 group-hover:underline">Ver demonstração e funcionamento →</Link>
             </article>
           ))}
         </div>
+        <div className="mt-8 text-center"><Link href="/comercial/modulos" className="inline-flex rounded-full border border-slate-300 px-6 py-3 font-semibold text-slate-800 hover:border-orange-400">Ver todas as soluções</Link></div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-12">
-        <h2 className="text-3xl font-semibold">Para quais casas</h2>
-        <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3">
-          {SEGMENTS.map((segment) => (
-            <p key={segment} className="rounded-2xl bg-white px-4 py-5 text-center font-medium shadow-sm">{segment}</p>
-          ))}
+      <section className="bg-slate-950 py-16 text-white">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 md:grid-cols-2 md:items-center">
+          <div><p className="text-sm font-bold uppercase tracking-widest text-orange-300">Mais clareza na rotina</p><h2 className="mt-3 text-3xl font-semibold md:text-4xl">Menos processos espalhados. Mais visão da operação.</h2><p className="mt-4 leading-relaxed text-slate-300">Cada casa tem um ritmo. Por isso, a proposta modular permite conhecer as ferramentas e montar uma solução alinhada ao que sua equipe realmente precisa.</p></div>
+          <div className="grid gap-3 sm:grid-cols-2">{[['Centralização','Informações importantes em fluxos organizados.'],['Agilidade','Menos etapas manuais em tarefas recorrentes.'],['Visibilidade','Acompanhe o que acontece na operação.'],['Evolução','Comece pelo que faz sentido e amplie conforme a necessidade.']].map(([title,description])=><div key={title} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-semibold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-slate-300">{description}</p></div>)}</div>
         </div>
       </section>
 
-      <section id="como-funciona" className="mx-auto max-w-6xl px-5 py-8">
-        <h2 className="text-3xl font-semibold">Como funciona</h2>
-        <ol className="mt-8 space-y-4">
-          {STEPS.map(([title, text], index) => (
-            <li key={title} className="grid gap-3 rounded-3xl bg-white p-5 shadow-sm md:grid-cols-[4rem_1fr]">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-orange-100 font-semibold text-orange-800">{index + 1}</span>
-              <div>
-                <h3 className="text-lg font-semibold">{title}</h3>
-                <p className="mt-1 text-slate-600">{text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+      <section className="mx-auto max-w-6xl px-5 py-16">
+        <h2 className="text-3xl font-semibold">Como funciona a jornada</h2>
+        <div className="mt-8 grid gap-4 md:grid-cols-4">{STEPS.map(([title,description],i)=><article key={title} className="rounded-3xl border border-slate-200 bg-white p-5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-100 font-bold text-orange-800">{i+1}</span><h3 className="mt-4 font-semibold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-slate-600">{description}</p></article>)}</div>
       </section>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-5 py-8 md:grid-cols-2">
-        <article className="rounded-3xl bg-orange-600 p-8 text-white md:col-span-1">
-          <h2 className="text-3xl font-semibold">O que você consegue fazer agora</h2>
-          <p className="mt-4 text-orange-50">Montar a seleção, criar a conta comercial, verificar o e-mail no simulador e revisar a cotação.</p>
-        </article>
-        <article className="rounded-3xl border border-dashed border-orange-200 bg-white p-8">
-          <h2 className="text-2xl font-semibold">O que ainda não está disponível</h2>
-          <p className="mt-4 text-slate-600">Pagamento, nota fiscal, ativação de módulo, mesas, cardápio real, WhatsApp e o painel operacional.</p>
-        </article>
+      <section className="mx-auto max-w-6xl px-5 py-4">
+        <h2 className="text-3xl font-semibold">Feito para diferentes operações</h2>
+        <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3">{SEGMENTS.map((segment)=><p key={segment} className="rounded-2xl bg-white px-4 py-5 text-center font-medium shadow-sm">{segment}</p>)}</div>
       </section>
 
-      <section id="precos" className="mx-auto max-w-6xl px-5 py-8">
-        <h2 className="text-3xl font-semibold">Preços</h2>
-        <p className="mt-3 max-w-2xl text-slate-600">
-          As referências de desenvolvimento do cardápio e das reservas são R$ 150 e R$ 450 por mês. A tela de contratação usa o valor que o servidor devolver, não um número fixo da página. Nenhum outro módulo tem preço publicado.
-        </p>
-        <p className="mt-4 text-sm text-slate-500">A vitrine pública permanece vazia enquanto nenhum item estiver com disponibilidade pública.</p>
+      <section id="precos" className="mx-auto max-w-6xl px-5 py-16">
+        <div className="rounded-3xl border border-orange-100 bg-orange-50 p-7 md:p-10"><h2 className="text-2xl font-semibold">Vamos entender o que sua casa precisa?</h2><p className="mt-3 max-w-2xl leading-relaxed text-slate-600">Os módulos têm escopos e dependências diferentes. Consulte a apresentação de cada solução e confirme disponibilidade, configuração, valores e condições com nossa equipe antes de contratar.</p><div className="mt-6 flex flex-wrap gap-3"><Link href="/comercial/modulos" className="rounded-full bg-orange-600 px-5 py-3 font-semibold text-white">Conhecer os módulos</Link><Link href="/comercial/contratar" className="rounded-full border border-slate-300 bg-white px-5 py-3 font-semibold">Iniciar seleção</Link></div></div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-8">
+      <section className="mx-auto max-w-6xl px-5 pb-16">
         <h2 className="text-3xl font-semibold">Perguntas frequentes</h2>
         <div className="mt-6 space-y-3">
           {[
-            ['Isso cobra o meu cartão?', 'Não. Não há gateway nem cobrança nesta fase.'],
-            ['Minha casa atual muda de lugar?', 'Não. O painel operacional dos clientes atuais continua no login de sempre.'],
-            ['O e-mail de verificação é real?', 'Não. O adaptador é simulado e só funciona no ambiente local de demonstração.'],
-          ].map(([question, answer]) => (
-            <details key={question} className="rounded-2xl bg-white p-5">
-              <summary className="cursor-pointer font-medium">{question}</summary>
-              <p className="mt-2 text-slate-600">{answer}</p>
-            </details>
-          ))}
+            ['Posso conhecer cada módulo antes de contratar?', 'Sim. Abra a página de cada módulo para ver uma prévia ilustrativa, o fluxo de uso, os benefícios esperados, os requisitos e as limitações.'],
+            ['As telas mostradas são de clientes reais?', 'Não. As prévias são ilustrações demonstrativas criadas para explicar os fluxos, sem dados de clientes.'],
+            ['Todos os módulos podem ser contratados imediatamente?', 'Não. Alguns módulos dependem de outros, de configuração assistida ou de aprovações externas. A disponibilidade é confirmada antes da contratação.'],
+            ['A SOL funciona sem WhatsApp?', 'Não. A SOL depende de um canal WhatsApp conectado e de uma base de conhecimento configurada.'],
+            ['Eventos inclui venda de ingressos?', 'Não. O módulo apresentado cobre organização de eventos e listas; bilheteria e venda de ingressos não estão incluídas.'],
+          ].map(([question,answer])=><details key={question} className="rounded-2xl border border-slate-200 bg-white p-5"><summary className="cursor-pointer font-semibold">{question}</summary><p className="mt-3 leading-relaxed text-slate-600">{answer}</p></details>)}
         </div>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-5 py-16 text-center">
-        <h2 className="text-4xl font-semibold">Pronto para montar a sua seleção?</h2>
-        <Link href="/comercial/contratar" className="mt-6 inline-block rounded-full bg-slate-950 px-6 py-3 font-semibold text-white">Começar agora</Link>
       </section>
     </div>
   );
