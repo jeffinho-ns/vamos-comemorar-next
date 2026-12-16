@@ -120,6 +120,31 @@ export default function WhatsappLineTab({ establishmentId }: { establishmentId: 
     }
   }, [establishmentId]);
 
+  const requestHistory = useCallback(async () => {
+    if (establishmentId === null) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/establishments/${establishmentId}/whatsapp-line/history-sync`,
+        { method: 'POST', headers: getAuthHeaders() },
+      );
+      const json = await res.json();
+      const failures = Array.isArray(json?.data)
+        ? json.data.filter((r: { ok: boolean }) => !r.ok).map((r: { error: string | null }) => r.error)
+        : [];
+      if (!res.ok || !json?.success) {
+        throw new Error(failures.join(' | ') || json?.message || 'A Meta recusou o pedido de histórico.');
+      }
+      setSuccess('Histórico pedido à Meta. As conversas antigas chegam em lotes nos próximos minutos.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao pedir o histórico.');
+    } finally {
+      setSaving(false);
+    }
+  }, [establishmentId]);
+
   if (loading) return <p className="text-sm text-gray-500">Carregando número...</p>;
 
   return (
@@ -192,6 +217,23 @@ export default function WhatsappLineTab({ establishmentId }: { establishmentId: 
       </div>
 
       <SaveBar onSave={save} onReset={load} saving={saving} />
+
+      {form.phone_number_id ? (
+        <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
+          <p className="text-sm font-medium text-gray-900">Puxar conversas do celular</p>
+          <p className="mb-2 text-xs text-gray-500">
+            Para número conectado em coexistência. A Meta só aceita uma vez, em até 24h depois de conectar.
+          </p>
+          <button
+            type="button"
+            onClick={requestHistory}
+            disabled={saving}
+            className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700 disabled:opacity-50"
+          >
+            Pedir histórico à Meta
+          </button>
+        </div>
+      ) : null}
 
       {form.phone_number_id ? (
         <button
