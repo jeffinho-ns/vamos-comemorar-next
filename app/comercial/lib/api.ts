@@ -1,7 +1,9 @@
 export function commercialApiBase(): string {
-  const dedicated = process.env.NEXT_PUBLIC_COMMERCIAL_API_URL;
-  if (dedicated) return dedicated.replace(/\/$/, '');
-  return 'http://127.0.0.1:3016';
+  const dedicated =
+    process.env.NEXT_PUBLIC_COMMERCIAL_API_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    'https://api.agilizaiapp.com.br';
+  return dedicated.replace(/\/$/, '');
 }
 
 export type CatalogItem = {
