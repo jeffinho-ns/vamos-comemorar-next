@@ -1,14 +1,14 @@
 import Link from 'next/link';
 
 const MODULES = [
-  { key: 'cardapio', title: 'Cardápio digital', category: 'Experiência do cliente', description: 'Categorias, itens, fotos, preços e disponibilidade em um cardápio que sua equipe consegue atualizar.', result: 'Atualize o menu sem refazer arquivos.' },
-  { key: 'reservas', title: 'Reservas de mesas', category: 'Operação', description: 'Agenda, áreas, mesas, capacidade, bloqueios, lista de espera e atendimento de quem chega.', result: 'Tenha mais controle sobre a ocupação.' },
-  { key: 'eventos', title: 'Eventos e listas', category: 'Eventos', description: 'Organize eventos e mantenha os convidados vinculados à ocasião.', result: 'Deixe a equipe alinhada antes da abertura.' },
-  { key: 'checkin', title: 'Check-in', category: 'Recepção', description: 'Apoie a conferência de convidados e o registro de presença.', result: 'Agilize a entrada do público.' },
-  { key: 'promoters', title: 'Promoters', category: 'Eventos', description: 'Organize responsáveis e vínculos da operação de promoters por evento.', result: 'Centralize o acompanhamento.' },
-  { key: 'whatsapp', title: 'Canal WhatsApp', category: 'Relacionamento', description: 'Acompanhe conversas e organize o atendimento do estabelecimento.', result: 'Dê continuidade ao relacionamento.' },
-  { key: 'sol', title: 'Agente SOL', category: 'Automação', description: 'Apoie respostas a dúvidas recorrentes usando as informações configuradas da casa.', result: 'Reduza tarefas repetitivas no atendimento.' },
-  { key: 'campanhas', title: 'Campanhas WhatsApp', category: 'Relacionamento', description: 'Planeje comunicações com contatos que autorizaram o recebimento.', result: 'Organize campanhas com responsabilidade.' },
+  { key: 'cardapio', title: 'Cardápio digital', category: 'Experiência do cliente', price: 'R$ 150,00 / mês', badge: 'Contratação online', image: '/apresentacao/cardapio.webp', description: 'Categorias, itens, fotos, preços e disponibilidade em um cardápio que sua equipe atualiza em segundos — com versão mobile para QR Code na mesa.', result: 'Atualize pratos e preços sem refazer PDF.' },
+  { key: 'reservas', title: 'Reservas de mesas', category: 'Operação', price: 'R$ 450,00 / mês', badge: 'Contratação online', image: '/apresentacao/reservas.webp', description: 'Agenda completa, áreas, mesas, controle de capacidade, bloqueios de horário, lista de espera e gestão de chegadas em tempo real.', result: 'Domine a ocupação do salão, VIP e camarotes.' },
+  { key: 'eventos', title: 'Eventos e listas', category: 'Eventos', price: 'Sob consulta', badge: 'Sob consulta', image: '/apresentacao/eventos-lista.webp', description: 'Organize eventos recorrentes ou especiais e mantenha as listas de convidados vinculadas à ocasião.', result: 'Deixe a equipe alinhada antes da abertura.' },
+  { key: 'checkin', title: 'Check-in', category: 'Recepção', price: 'Sob consulta', badge: 'Sob consulta', image: '/apresentacao/checkins.webp', description: 'Apoie a conferência de convidados na porta com leitura de QR Code e registro de presença em tempo real.', result: 'Agilize a entrada e reduza filas.' },
+  { key: 'promoters', title: 'Promoters', category: 'Eventos', price: 'Sob consulta', badge: 'Sob consulta', image: '/apresentacao/promoters.webp', description: 'Organize responsáveis, listas individuais e cortesias vinculadas aos eventos da sua casa.', result: 'Centralize o acompanhamento de resultados.' },
+  { key: 'whatsapp', title: 'Canal WhatsApp', category: 'Relacionamento', price: 'Sob consulta', badge: 'Sob consulta', image: '/apresentacao/whatsapp.webp', description: 'Acompanhe conversas em uma caixa de entrada profissional por estabelecimento com histórico centralizado.', result: 'Dê continuidade ao relacionamento.' },
+  { key: 'sol', title: 'Agente SOL', category: 'Automação', price: 'Sob consulta', badge: 'Sob consulta', image: '/apresentacao/whatsapp.webp', description: 'Atendimento via WhatsApp com IA usando exclusivamente as regras e a base de conhecimento da sua casa.', result: 'Reduza tarefas repetitivas no atendimento.' },
+  { key: 'campanhas', title: 'Campanhas WhatsApp', category: 'Relacionamento', price: 'Sob consulta', badge: 'Sob consulta', image: '/apresentacao/dashboard.webp', description: 'Planeje comunicações segmentadas para contatos que autorizaram o recebimento via WhatsApp.', result: 'Organize campanhas com responsabilidade.' },
 ];
 
 const STEPS = [
@@ -33,30 +33,63 @@ export default function ComercialHome() {
               <Link href="/comercial/modulos" className="rounded-full bg-orange-600 px-6 py-3 font-semibold text-white shadow-lg shadow-orange-200 hover:bg-orange-700">Explorar módulos</Link>
               <Link href="/comercial/contratar" className="rounded-full border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-800">Montar minha solução</Link>
             </div>
-            <p className="mt-4 text-xs text-slate-500">Demonstrações ilustrativas. Disponibilidade, escopo e condições são confirmados antes da contratação.</p>
+            <p className="mt-4 text-xs text-slate-500">Cardápio Digital (R$ 150/mês) e Reservas de Mesas (R$ 450/mês) já disponíveis para contratação online imediata.</p>
           </div>
-          <div className="rounded-[2rem] border border-white bg-white/80 p-4 shadow-2xl shadow-slate-200/80 backdrop-blur">
-            <div className="overflow-hidden rounded-[1.5rem] bg-slate-950 p-5 text-white">
-              <div className="flex items-center justify-between"><span className="text-sm font-semibold">Agilizaiapp · Visão da operação</span><span className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs text-emerald-200">Exemplo visual</span></div>
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                {[['Cardápio','Produtos e categorias'],['Reservas','Agenda e capacidade'],['Eventos','Listas e convidados'],['Relacionamento','WhatsApp e SOL']].map(([name,description])=><div key={name} className="rounded-2xl border border-white/10 bg-white/5 p-4"><p className="text-lg font-semibold">{name}</p><p className="mt-1 text-xs text-slate-300">{description}</p><div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full w-3/4 rounded-full bg-orange-400" /></div></div>)}
+          <div className="rounded-[2rem] border border-white bg-white/90 p-3 shadow-2xl shadow-slate-200/80 backdrop-blur">
+            <div className="overflow-hidden rounded-[1.5rem] bg-slate-950 text-white">
+              <div className="flex items-center justify-between px-5 py-3.5">
+                <span className="text-sm font-semibold">Agilizaiapp · Sistema em produção</span>
+                <span className="rounded-full bg-emerald-400/20 px-3 py-1 text-xs font-medium text-emerald-200">Telas reais</span>
               </div>
-              <p className="mt-5 text-xs text-slate-400">Composição ilustrativa dos módulos — não representa dados de um cliente.</p>
+              <div className="px-3 pb-3">
+                <img
+                  src="/apresentacao/reservas.webp"
+                  alt="Painel real de gestão de reservas do Agilizaiapp"
+                  className="aspect-[16/10] w-full rounded-xl object-cover object-top"
+                />
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <Link href="/comercial/modulos/cardapio" className="group overflow-hidden rounded-xl border border-white/10 bg-white/5">
+                    <img src="/apresentacao/cardapio.webp" alt="Tela real do Cardápio Digital" className="aspect-[16/10] w-full object-cover object-top transition group-hover:scale-105" />
+                    <div className="p-2.5">
+                      <p className="text-xs font-semibold text-white">Cardápio Digital</p>
+                      <p className="text-[11px] text-orange-300">R$ 150/mês · Ver telas →</p>
+                    </div>
+                  </Link>
+                  <Link href="/comercial/modulos/reservas" className="group overflow-hidden rounded-xl border border-white/10 bg-white/5">
+                    <img src="/apresentacao/dashboard.webp" alt="Dashboard real do Agilizaiapp" className="aspect-[16/10] w-full object-cover object-top transition group-hover:scale-105" />
+                    <div className="p-2.5">
+                      <p className="text-xs font-semibold text-white">Reservas de Mesas</p>
+                      <p className="text-[11px] text-orange-300">R$ 450/mês · Ver telas →</p>
+                    </div>
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       <section id="solucoes" className="mx-auto max-w-6xl px-5 py-16">
-        <div className="max-w-2xl"><p className="text-sm font-bold uppercase tracking-widest text-orange-700">Conheça as soluções</p><h2 className="mt-2 text-3xl font-semibold text-slate-950 md:text-4xl">Ferramentas para cada etapa da experiência</h2><p className="mt-4 leading-relaxed text-slate-600">Explore o que cada módulo faz, veja exemplos de telas e entenda como ele pode apoiar sua equipe. Os exemplos são demonstrativos e não exibem informações de estabelecimentos reais.</p></div>
-        <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="max-w-2xl"><p className="text-sm font-bold uppercase tracking-widest text-orange-700">Conheça as soluções</p><h2 className="mt-2 text-3xl font-semibold text-slate-950 md:text-4xl">Veja o sistema por dentro antes de contratar</h2><p className="mt-4 leading-relaxed text-slate-600">Cada módulo tem telas reais, explicação completa do fluxo e contratação transparente. Comece pelo Cardápio Digital ou Reservas de Mesas com ativação imediata.</p></div>
+        <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {MODULES.map((module) => (
-            <article key={module.key} className="group flex flex-col rounded-3xl border border-orange-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl hover:shadow-orange-100/70">
-              <p className="text-xs font-bold uppercase tracking-wider text-orange-700">{module.category}</p>
-              <h3 className="mt-3 text-xl font-semibold text-slate-950">{module.title}</h3>
-              <p className="mt-3 flex-1 leading-relaxed text-slate-600">{module.description}</p>
-              <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm font-medium text-slate-700">{module.result}</p>
-              <Link href={`/comercial/modulos/${module.key}`} className="mt-5 inline-flex items-center font-semibold text-orange-700 group-hover:underline">Ver demonstração e funcionamento →</Link>
+            <article key={module.key} className="group flex flex-col overflow-hidden rounded-3xl border border-orange-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl hover:shadow-orange-100/70">
+              <Link href={`/comercial/modulos/${module.key}`} className="relative block overflow-hidden bg-slate-900">
+                <img src={module.image} alt={`Tela real de ${module.title}`} className="aspect-[16/10] w-full object-cover object-top transition duration-300 group-hover:scale-105" />
+                <span className={`absolute right-3 top-3 rounded-full px-3 py-1 text-xs font-semibold ${module.badge === 'Contratação online' ? 'bg-emerald-600 text-white' : 'bg-white/95 text-slate-800'}`}>
+                  {module.badge}
+                </span>
+              </Link>
+              <div className="flex flex-1 flex-col p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-orange-700">{module.category}</p>
+                  <p className="text-sm font-bold text-slate-900">{module.price}</p>
+                </div>
+                <h3 className="mt-2 text-xl font-semibold text-slate-950">{module.title}</h3>
+                <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">{module.description}</p>
+                <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs font-medium text-slate-700">{module.result}</p>
+                <Link href={`/comercial/modulos/${module.key}`} className="mt-5 inline-flex items-center text-sm font-semibold text-orange-700 group-hover:underline">Ver telas reais e como funciona →</Link>
+              </div>
             </article>
           ))}
         </div>
@@ -89,8 +122,8 @@ export default function ComercialHome() {
         <div className="mt-6 space-y-3">
           {[
             ['Posso conhecer cada módulo antes de contratar?', 'Sim. Abra a página de cada módulo para ver uma prévia ilustrativa, o fluxo de uso, os benefícios esperados, os requisitos e as limitações.'],
-            ['As telas mostradas são de clientes reais?', 'Não. As prévias são ilustrações demonstrativas criadas para explicar os fluxos, sem dados de clientes.'],
-            ['Todos os módulos podem ser contratados imediatamente?', 'Não. Alguns módulos dependem de outros, de configuração assistida ou de aprovações externas. A disponibilidade é confirmada antes da contratação.'],
+            ['As telas mostradas são do sistema real?', 'Sim! As capturas exibem interfaces reais do Agilizaiapp para você conhecer exatamente como sua equipe vai operar antes de contratar.'],
+            ['Quais módulos posso contratar online hoje?', 'Cardápio Digital (R$ 150/mês) e Reservas de Mesas (R$ 450/mês) já estão liberados para contratação online imediata com pagamento recorrente. Os demais módulos estão disponíveis sob consulta.'],
             ['A SOL funciona sem WhatsApp?', 'Não. A SOL depende de um canal WhatsApp conectado e de uma base de conhecimento configurada.'],
             ['Eventos inclui venda de ingressos?', 'Não. O módulo apresentado cobre organização de eventos e listas; bilheteria e venda de ingressos não estão incluídas.'],
           ].map(([question,answer])=><details key={question} className="rounded-2xl border border-slate-200 bg-white p-5"><summary className="cursor-pointer font-semibold">{question}</summary><p className="mt-3 leading-relaxed text-slate-600">{answer}</p></details>)}
