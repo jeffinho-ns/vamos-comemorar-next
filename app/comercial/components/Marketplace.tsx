@@ -62,7 +62,7 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
           }
         }
       } catch {
-        if (!cancelled) setError('O catálogo comercial não está disponível neste ambiente.');
+        if (!cancelled) setError('Não foi possível carregar os módulos agora.');
       }
     })();
     return () => { cancelled = true; };
@@ -78,7 +78,13 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
   const detail = initialKey ? (items || []).find((item) => item.key === initialKey) : null;
 
   if (error) {
-    return <p className="mx-auto max-w-6xl px-5 py-16 text-slate-600" role="alert">{error}</p>;
+    return (
+      <div className="mx-auto max-w-6xl px-5 py-16" role="alert">
+        <p className="text-lg font-semibold text-slate-900">{error}</p>
+        <p className="mt-2 text-slate-600">Tente de novo em instantes.</p>
+        <button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-full bg-orange-600 px-5 py-3 font-semibold text-white hover:bg-orange-700">Tentar novamente</button>
+      </div>
+    );
   }
   if (!items) {
     return (
@@ -102,7 +108,7 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
       <p className="mt-3 max-w-2xl text-slate-600">
         {demo
           ? 'Explore a demonstração dos módulos. Os itens selecionáveis e preços são controlados pelo catálogo do ambiente.'
-          : 'Conheça as soluções e veja exemplos de uso. A apresentação é informativa; disponibilidade, valores e contratação são confirmados conforme o escopo da operação.'}
+          : 'Veja as telas reais de cada módulo e o que ele resolve. Os módulos com preço podem ser contratados online agora; os demais ficam disponíveis sob consulta com nossa equipe.'}
       </p>
       <div className="mt-8 flex flex-col gap-3 md:flex-row">
         <label className="flex-1">

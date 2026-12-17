@@ -25,20 +25,47 @@ export function formatCents(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+export type CommercialError = Error & { status?: number; code?: string };
+
+/** Vitrine pública: não leva sessão nem rascunho, para nunca depender de preflight ou de estado da aba. */
+const PUBLIC_PATHS = ['/api/commercial/config', '/api/commercial/catalog', '/api/commercial/demo/catalog'];
+
+function isPublicPath(path: string): boolean {
+  const clean = path.split('?')[0];
+  return PUBLIC_PATHS.includes(clean);
+}
+
+export function clearCommercialDraft(): void {
+  sessionStorage.removeItem('comercialDraftId');
+  sessionStorage.removeItem('comercialDraftSecret');
+  sessionStorage.removeItem('comercialStep');
+}
+
 export async function commercialFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('comercialToken') : null;
-  const draftId = typeof window !== 'undefined' ? sessionStorage.getItem('comercialDraftId') : null;
-  const draftSecret = typeof window !== 'undefined' ? sessionStorage.getItem('comercialDraftSecret') : null;
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
-  if (token) headers.set('authorization', `Bearer ${token}`);
-  if (draftId) headers.set('x-draft-id', draftId);
-  if (draftSecret) headers.set('x-draft-secret', draftSecret);
-  const response = await fetch(`${commercialApiBase()}${path}`, { ...init, headers });
+  if (typeof window !== 'undefined' && !isPublicPath(path)) {
+    const token = sessionStorage.getItem('comercialToken');
+    const draftId = sessionStorage.getItem('comercialDraftId');
+    const draftSecret = sessionStorage.getItem('comercialDraftSecret');
+    if (token) headers.set('authorization', `Bearer ${token}`);
+    if (draftId) headers.set('x-draft-id', draftId);
+    if (draftSecret) headers.set('x-draft-secret', draftSecret);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${commercialApiBase()}${path}`, { ...init, headers });
+  } catch {
+    const error = new Error('sem_conexao') as CommercialError;
+    error.code = 'sem_conexao';
+    throw error;
+  }
   const json = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = new Error(json?.error || 'falha') as Error & { status?: number };
+    const code = typeof json?.error === 'string' ? json.error : 'falha';
+    const error = new Error(code) as CommercialError;
     error.status = response.status;
+    error.code = code;
     throw error;
   }
   return json as T;

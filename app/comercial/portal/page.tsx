@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { commercialFetch, formatCents } from '../lib/api';
+import { commercialErrorMessage } from '../lib/errors';
 import OnboardingPanel from '../components/OnboardingPanel';
 
 type Snapshot = {
@@ -66,10 +67,10 @@ export default function PortalPage() {
       );
       await reload();
       setNotice(result.confirmed
-        ? 'Pagamento confirmado pela consulta ao Mercado Pago. Nenhum módulo operacional foi liberado.'
-        : 'A volta ao portal não confirmou o pagamento. A consulta ao Mercado Pago ainda não encontrou uma cobrança aprovada.');
+        ? 'Pagamento confirmado pelo Mercado Pago. A liberação do painel aparece nesta tela assim que terminar.'
+        : 'O Mercado Pago ainda não confirmou uma cobrança aprovada. Se você acabou de pagar, aguarde alguns minutos e confira de novo.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Não foi possível consultar o pagamento.');
+      setNotice(commercialErrorMessage(err, 'Não foi possível consultar o pagamento.'));
     }
   }
 
@@ -84,7 +85,7 @@ export default function PortalPage() {
       if (result.token) sessionStorage.setItem('comercialToken', result.token);
       setNotice('Senha alterada. A sessão anterior foi encerrada.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Não foi possível alterar a senha.');
+      setNotice(commercialErrorMessage(err, 'Não foi possível alterar a senha.'));
     }
   }
 
