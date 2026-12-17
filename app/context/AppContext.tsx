@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { getApiUrl } from "../config/api";
+import { operationalApiBase } from "../utils/localOperationalApi";
 import { canonicalSessionRole } from "../utils/adminRole";
 import { AUTH_CHANGED_EVENT, ensureAuthSessionFromStorage } from "../utils/authSession";
 import { safeGetItem } from "../utils/safeStorage";
@@ -247,7 +248,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const apiUrl = getApiUrl();
+      const apiUrl = operationalApiBase(resolvedToken) || getApiUrl();
       const headers = { Authorization: `Bearer ${resolvedToken}` };
 
       const [userRes, permissionsRes, barsRes, placesRes] = await Promise.allSettled([

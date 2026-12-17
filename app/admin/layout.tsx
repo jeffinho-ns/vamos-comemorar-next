@@ -36,6 +36,11 @@ import { useSaasAccess } from "../hooks/useSaasAccess";
 import { useEntitlements } from "../context/EntitlementsContext";
 import { filterNavByEntitlements } from "../config/adminNavModules";
 import {
+  isSelfServiceNavEnabled,
+  keepSelfServiceModulePages,
+  resolveAdminNav,
+} from "../config/selfServiceNavPolicy";
+import {
   filterNavByMenuAccess,
   hasActiveMenuAccess,
 } from "../config/adminMenuAccess";
@@ -457,16 +462,31 @@ export default function DashboardLayout({
   }
 
   if (enforceEntitlements) {
-    navLinks = filterNavByEntitlements(
+    navLinks = resolveAdminNav(
       navLinks,
-      canModule,
-      canPermission,
-      entitlements.allowAll,
-      entitlements.permissions,
-      false,
-      uepLegacyRouteAllowed,
-      entitlements.isAccountAdmin === true || isSuperAdmin,
+      (links) =>
+        filterNavByEntitlements(
+          links,
+          canModule,
+          canPermission,
+          entitlements.allowAll,
+          entitlements.permissions,
+          false,
+          uepLegacyRouteAllowed,
+          entitlements.isAccountAdmin === true || isSuperAdmin,
+        ),
+      {
+        enabled: isSelfServiceNavEnabled(),
+        commercialMode: entitlements.commercialMode,
+        isAccountAdmin: entitlements.isAccountAdmin === true || isSuperAdmin,
+        modules: entitlements.modules,
+      },
     );
+    navLinks = keepSelfServiceModulePages(navLinks, {
+      commercialMode: entitlements.commercialMode,
+      modules: entitlements.modules,
+      isAccountAdmin: entitlements.isAccountAdmin === true || isSuperAdmin,
+    });
   }
 
   // Capacidade-base: Usuários para account admin mesmo em org só-cardápio.
@@ -499,7 +519,11 @@ export default function DashboardLayout({
     }
   }
 
-  if (!isSuperAdmin && hasActiveMenuAccess(entitlements.menuAccess)) {
+  if (
+    !isSuperAdmin &&
+    entitlements.commercialMode !== "self_service" &&
+    hasActiveMenuAccess(entitlements.menuAccess)
+  ) {
     navLinks = filterNavByMenuAccess(navLinks, entitlements.menuAccess);
     if (
       navLinks.length > 0 &&
@@ -510,6 +534,14 @@ export default function DashboardLayout({
         ...navLinks,
       ];
     }
+  }
+
+  if (enforceEntitlements && entitlements.commercialMode === "self_service") {
+    navLinks = keepSelfServiceModulePages(navLinks, {
+      commercialMode: entitlements.commercialMode,
+      modules: entitlements.modules,
+      isAccountAdmin: entitlements.isAccountAdmin === true || isSuperAdmin,
+    });
   }
 
   const menuScoped = hasActiveMenuAccess(entitlements.menuAccess);
@@ -554,6 +586,19 @@ export default function DashboardLayout({
     }
     return activeLink ? activeLink.label : "Admin";
   };
+
+  const localModuleAdmin =
+    clientSessionReady &&
+    typeof window !== "undefined" &&
+    (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") &&
+    !hasStoredAuth &&
+    (pathname === "/admin/cardapio" || pathname === "/admin/restaurant-reservations");
+  if (localModuleAdmin) {
+    navLinks = [
+      { href: "/admin/cardapio", label: "Cardápio", icon: MdRestaurant },
+      { href: "/admin/restaurant-reservations", label: "Reservas", icon: MdEditCalendar },
+    ];
+  }
 
   // Se não há links disponíveis para o usuário, redireciona para acesso negado
   useEffect(() => {

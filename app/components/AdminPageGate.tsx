@@ -12,6 +12,7 @@ import { useEntitlements } from "../context/EntitlementsContext";
 import { useUserPermissions } from "../hooks/useUserPermissions";
 import { firstAllowedAdminPath, pathAllowedByEntitlements } from "../utils/adminRouteModules";
 import { shouldEnforceEntitlements } from "../utils/saasMode";
+import { isSelfServiceNavEnabled, SELF_SERVICE_MODULE_PAGES } from "../config/selfServiceNavPolicy";
 import { uepAllowsModule } from "../utils/uepModuleAccess";
 import { decodeJwtPayload, readSuperAdminFromCookie } from "../utils/superAdminAccess";
 import {
@@ -120,6 +121,8 @@ export function AdminPageGate({ children }: { children: ReactNode }) {
     permissions: entitlements.permissions,
     isAccountAdmin: entitlements.isAccountAdmin === true,
     isSuperAdmin,
+    selfServiceNav: isSelfServiceNavEnabled(),
+    commercialMode: entitlements.commercialMode,
     legacyPathAllowed: (_path, meta) => {
       if (meta.module === "justino360" || meta.module === "rh_ideia") {
         return uepAllowsModule(meta.module, activeUep);
@@ -127,10 +130,19 @@ export function AdminPageGate({ children }: { children: ReactNode }) {
       return uepAllowsModule(meta.module, activeUep) && canModule(meta.module);
     },
   });
+  const selfServicePage =
+    entitlements.commercialMode === "self_service" &&
+    (entitlements.modules || []).some((key) =>
+      (SELF_SERVICE_MODULE_PAGES[key] || []).some(
+        (href) => pathname === href || pathname.startsWith(`${href}/`),
+      ),
+    );
   const allowedByMenu =
-    !menuRestricted ||
-    pathAllowedByMenuAccess(pathname, menuAccess ?? []) ||
-    (isBiJustinoPath(pathname) && biAllowed);
+    entitlements.commercialMode === "self_service"
+      ? selfServicePage
+      : !menuRestricted ||
+        pathAllowedByMenuAccess(pathname, menuAccess ?? []) ||
+        (isBiJustinoPath(pathname) && biAllowed);
   const allowed =
     (allowedByEntitlements ||
       (hasUepCheckin && isCheckinAdminPath(pathname)) ||

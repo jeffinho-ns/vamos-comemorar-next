@@ -3,6 +3,7 @@ import {
   NAV_MODULE_BY_HREF,
   type NavModuleMeta,
 } from "../config/adminNavModules";
+import { selfServiceGateAllows } from "../config/selfServiceNavPolicy";
 
 /** Resolve módulo/permissão para pathname admin (prefixo mais longo). */
 export function resolveNavModuleForPath(pathname: string): NavModuleMeta | null {
@@ -58,6 +59,8 @@ export function pathAllowedByEntitlements(
     isAccountAdmin?: boolean;
     isSuperAdmin?: boolean;
     legacyPathAllowed?: (pathname: string, meta: NavModuleMeta) => boolean;
+    selfServiceNav?: boolean;
+    commercialMode?: string | null;
   },
 ): boolean {
   const path = pathname.split("?")[0];
@@ -86,6 +89,15 @@ export function pathAllowedByEntitlements(
   // Gestão de funcionários: capacidade-base da org (account admin).
   if (path === "/admin/users" || path.startsWith("/admin/users/")) {
     return opts.isAccountAdmin === true || opts.isSuperAdmin === true;
+  }
+  if (
+    selfServiceGateAllows(path, {
+      enabled: opts.selfServiceNav,
+      commercialMode: opts.commercialMode,
+      isAccountAdmin: opts.isAccountAdmin,
+    })
+  ) {
+    return true;
   }
   const meta = resolveNavModuleForPath(pathname);
   if (!meta) return true;

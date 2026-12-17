@@ -206,10 +206,15 @@ export default function RestaurantReservationsPage() {
   const hasFilteredRef = useRef(false);
   const hasSelectedRef = useRef(false);
 
-  const API_URL =
-    process.env.NEXT_PUBLIC_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL_LOCAL ||
-    "https://api.agilizaiapp.com.br";
+  const API_URL = (() => {
+    if (typeof window !== 'undefined') {
+      const host = window.location.hostname;
+      if (host === '127.0.0.1' || host === 'localhost') return 'http://127.0.0.1:3016';
+    }
+    return process.env.NEXT_PUBLIC_API_URL
+      || process.env.NEXT_PUBLIC_API_URL_LOCAL
+      || 'https://api.agilizaiapp.com.br';
+  })();
 
   const canCreateEditReservations =
     canManageReservas &&
@@ -967,7 +972,8 @@ export default function RestaurantReservationsPage() {
     }
 
     const token = localStorage.getItem("authToken");
-    if (!token) {
+    const localApi = API_URL.startsWith("http://127.0.0.1:") || API_URL.startsWith("http://localhost:");
+    if (!token && !localApi) {
       console.error(
         `❌ [RESTAURANT RESERVATIONS] Token de autenticação não encontrado`,
       );
@@ -976,10 +982,10 @@ export default function RestaurantReservationsPage() {
 
     loadDataInFlightRef.current = estId;
 
-    const authHeaders = {
+    const authHeaders: Record<string, string> = {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
     };
+    if (token) authHeaders.Authorization = `Bearer ${token}`;
 
     try {
       const areasTask = fetch(

@@ -1494,6 +1494,7 @@ function AdminWhatsappPageContent() {
       transports: ["websocket", "polling"],
       reconnection: true,
       reconnectionAttempts: 12,
+      auth: { token: sessionToken },
     });
     socket.on("connect", () => {
       socket.emit("join_whatsapp_inbox");
