@@ -1407,35 +1407,12 @@ export default function RestaurantReservationsPage() {
     reservation: Reservation,
     newStatus: string,
   ) => {
-    const confirming =
-      String(newStatus).toLowerCase() === "confirmed" ||
-      String(newStatus).toLowerCase() === "confirmada";
-
     try {
-      // Aviso/bloqueio de capacidade (Camarote / Área VIP / Rooftop) antes de confirmar
-      if (confirming && reservation.reservation_kind !== "large") {
-        try {
-          const capRes = await fetch(
-            `${API_URL}/api/restaurant-reservations/${reservation.id}/area-capacity`,
-          );
-          const capJson: unknown = await capRes.json().catch(() => null);
-          const check = parseAreaCapacityPayload(capJson);
-          if (check?.applies) {
-            setAreaCapacityNotice(check);
-            if (!check.fits) {
-              const msg = formatAreaCapacityError(check);
-              setReservationsError(msg);
-              alert(msg);
-              return;
-            }
-            setReservationsError(null);
-          } else {
-            setAreaCapacityNotice(null);
-          }
-        } catch (capErr) {
-          console.error("Erro ao verificar capacidade por área:", capErr);
-        }
-      }
+      // A confirmação altera somente o status de uma reserva já existente.
+      // A capacidade é validada no servidor ao criar ou alterar dados de ocupação;
+      // não bloquear uma confirmação por recalcular uma reserva que já foi contabilizada.
+      setReservationsError(null);
+      setAreaCapacityNotice(null);
 
       const response = await fetch(
         `${API_URL}${reservationApiBase(reservation.reservation_kind)}/${reservation.id}`,
