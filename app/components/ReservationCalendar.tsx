@@ -73,6 +73,18 @@ export default function ReservationCalendar({
   const [selectedReservation, setSelectedReservation] = useState<Reservation | null>(null);
   const [selectedDayReservations, setSelectedDayReservations] = useState<Reservation[]>([]);
 
+  // Mantém o modal de detalhes sincronizado com a lista atualizada pelo componente pai.
+  // O pai só atualiza "reservations" depois que a API confirma o PUT com sucesso.
+  useEffect(() => {
+    if (!selectedReservation) return;
+    const latestReservation = reservations.find(
+      (item) => String(item.id) === String(selectedReservation.id),
+    );
+    if (latestReservation && latestReservation !== selectedReservation) {
+      setSelectedReservation(latestReservation);
+    }
+  }, [reservations, selectedReservation]);
+
   const { flags: establishmentRulesFlags } = useEstablishmentRules(
     establishment?.id ?? null,
     establishment?.name,
