@@ -7,6 +7,8 @@ const MODULES = [
   { key: 'checkin', title: 'Check-in', category: 'Recepção', image: '/apresentacao/checkins.webp', description: 'Apoie a conferência de convidados na porta com leitura de QR Code e registro de presença.', result: 'Agilize a entrada e organize a recepção.', number: '04' },
   { key: 'promoters', title: 'Promoters', category: 'Eventos', image: '/apresentacao/promoters.webp', description: 'Organize responsáveis, listas individuais e cortesias vinculadas aos eventos da sua casa.', result: 'Centralize o acompanhamento da operação.', number: '05' },
   { key: 'whatsapp', title: 'Canal WhatsApp', category: 'Relacionamento', image: '/apresentacao/whatsapp.webp', description: 'Acompanhe conversas em uma caixa de entrada profissional por estabelecimento com histórico centralizado.', result: 'Dê continuidade ao relacionamento.', number: '06' },
+  { key: 'sol', title: 'Agente SOL', category: 'Automação', image: '/apresentacao/whatsapp.webp', description: 'Atendimento via WhatsApp com IA usando as regras e a base de conhecimento configuradas para sua casa.', result: 'Apoie a equipe nas dúvidas recorrentes.', number: '07' },
+  { key: 'campanhas', title: 'Campanhas WhatsApp', category: 'Relacionamento', image: '/apresentacao/dashboard.webp', description: 'Planeje comunicações para contatos que autorizaram o recebimento via WhatsApp.', result: 'Organize o relacionamento com seus clientes.', number: '08' },
 ];
 
 const BENEFITS = [
