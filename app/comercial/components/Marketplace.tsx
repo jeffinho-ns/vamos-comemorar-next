@@ -102,15 +102,16 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
   }
 
   return (
-    <section className="mx-auto max-w-6xl px-5 py-16">
-      <p className="text-sm font-semibold uppercase tracking-[0.16em] text-orange-700">{demo ? 'Demonstração local' : 'Vitrine pública'}</p>
-      <h1 className="mt-2 text-4xl font-semibold">Módulos</h1>
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_85%_0%,rgba(255,237,213,0.72),transparent_34%),linear-gradient(180deg,#fff7ed_0%,#ffffff_34%)]">
+    <section className="mx-auto max-w-7xl px-5 pb-24 pt-14 lg:px-8">
+      <div className="mx-auto max-w-3xl text-center"><span className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white/80 px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-orange-800 shadow-sm"><span className="h-2 w-2 rounded-full bg-orange-500" />{demo ? 'Demonstração local' : 'Ecossistema Agilizaiapp'}</span>
+      <h1 className="mt-6 text-4xl font-extrabold tracking-[-0.045em] text-slate-950 sm:text-6xl">Um módulo para cada <span className="bg-gradient-to-r from-orange-600 to-amber-500 bg-clip-text text-transparent">desafio da operação.</span></h1>
       <p className="mt-3 max-w-2xl text-slate-600">
         {demo
           ? 'Explore a demonstração dos módulos. Os itens selecionáveis e preços são controlados pelo catálogo do ambiente.'
-          : 'Veja as telas reais de cada módulo e o que ele resolve. Os módulos com preço podem ser contratados online agora; os demais ficam disponíveis sob consulta com nossa equipe.'}
-      </p>
-      <div className="mt-8 flex flex-col gap-3 md:flex-row">
+          : 'Explore as soluções, entenda o que cada uma resolve e consulte nossa equipe para confirmar escopo, disponibilidade e condições.'}
+      </p></div>
+      <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-white bg-white/85 p-3 shadow-xl shadow-orange-900/5 backdrop-blur sm:flex sm:gap-3">
         <label className="flex-1">
           <span className="sr-only">Buscar módulo</span>
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm outline-none transition focus:border-orange-300 focus:bg-white focus:ring-4 focus:ring-orange-100" />
@@ -165,5 +166,6 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
         </div>
       )}
     </section>
+    </div>
   );
 }
