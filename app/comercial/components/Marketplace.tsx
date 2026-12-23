@@ -104,7 +104,7 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_85%_0%,rgba(255,237,213,0.72),transparent_34%),linear-gradient(180deg,#fff7ed_0%,#ffffff_34%)]">
-    <section className="mx-auto max-w-7xl px-5 pb-24 pt-14 lg:px-8">
+    <section className="mx-auto max-w-[1500px] px-5 pb-24 pt-16 sm:px-8 lg:px-14">
       <div className="mx-auto max-w-3xl text-center"><span className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white/80 px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-orange-800 shadow-sm"><span className="h-2 w-2 rounded-full bg-orange-500" />{demo ? 'Demonstração local' : 'Ecossistema Agilizaiapp'}</span>
       <h1 className="mt-6 text-4xl font-extrabold tracking-[-0.045em] text-slate-950 sm:text-6xl">Um módulo para cada <span className="bg-gradient-to-r from-orange-600 to-amber-500 bg-clip-text text-transparent">desafio da operação.</span></h1>
       <p className="mt-3 max-w-2xl text-slate-600">
@@ -131,7 +131,7 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
           {visible.map((item) => {
             const thumb = MODULE_THUMBNAILS[item.key];
             return (
-              <article key={item.key} className="group flex flex-col overflow-hidden rounded-[1.7rem] border border-slate-200/80 bg-white shadow-[0_12px_40px_-28px_rgba(15,23,42,0.35)] transition duration-500 hover:-translate-y-2 hover:border-orange-200 hover:shadow-[0_30px_65px_-30px_rgba(234,88,12,0.3)]">
+              <article key={item.key} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_40px_-28px_rgba(15,23,42,0.35)] transition duration-500 hover:-translate-y-1.5 hover:border-orange-300 hover:shadow-[0_30px_65px_-30px_rgba(234,88,12,0.3)]">
                 {thumb ? (
                   <Link href={`/comercial/modulos/${item.key}`} className="relative block overflow-hidden bg-slate-900">
                     <img
@@ -152,11 +152,11 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
                     ) : null}
                   </div>
                   <p className="mt-3 text-sm leading-7 text-slate-600">{item.summary}</p>
-                  {item.benefits?.length ? <ul className="mt-4 space-y-1.5 text-sm text-slate-700">{item.benefits.slice(0, 3).map((benefit) => <li key={benefit} className="flex gap-2"><span className="text-emerald-600">✓</span><span>{benefit}</span></li>)}</ul> : null}
+                  {item.benefits?.length ? <ul className="mt-4 space-y-1.5 text-sm text-slate-700">{item.features.map((benefit) => <li key={benefit} className="flex gap-2"><span className="text-emerald-600">✓</span><span>{benefit}</span></li>)}</ul> : null}
                   <div className="mt-auto pt-5">
                     <p className="text-xl font-bold text-slate-950">{item.price ? `${formatCents(item.price.unitCents)} / mês` : 'Sob consulta'}</p>
                     <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <Link href={`/comercial/modulos/${item.key}`} className="inline-flex rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:border-orange-300 hover:text-orange-700">Ver telas e detalhes</Link>
+                      <Link href={`/comercial/modulos/${item.key}`} className="inline-flex rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-800 transition hover:border-orange-500 hover:bg-orange-500 hover:text-white">Ver telas e detalhes</Link>
                       {item.selectable ? <Link href="/comercial/contratar" className="inline-flex rounded-full bg-orange-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-600/20 transition hover:-translate-y-0.5 hover:bg-orange-700">Contratar agora</Link> : null}
                     </div>
                   </div>
