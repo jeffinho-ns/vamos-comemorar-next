@@ -6,7 +6,7 @@ import { useState } from 'react';
 const LINKS = [
   { href: '/comercial#solucoes', label: 'Soluções' },
   { href: '/comercial/modulos', label: 'Módulos' },
-  { href: '/comercial#como-funciona', label: 'Como funciona' },
+  { href: '/comercial#faq', label: 'Perguntas frequentes' },
   { href: '/comercial#precos', label: 'Fale com a equipe' },
 ];
 
