@@ -72,13 +72,13 @@ export default function ComercialHome() {
         </div>
       </section>
 
-      <section className="bg-[#101827] py-20 text-white lg:py-24">
+      <section id="faq" className="bg-[#101827] py-20 text-white lg:py-24">
         <div className="mx-auto grid w-full max-w-[1500px] gap-10 px-5 sm:px-8 lg:grid-cols-[.85fr_1.15fr] lg:px-14">
           <div><p className="text-xs font-extrabold uppercase tracking-[.2em] text-orange-300">Perguntas frequentes</p><h2 className="mt-4 text-4xl font-extrabold tracking-[-.04em] sm:text-5xl">Tudo mais claro antes de começar.</h2><p className="mt-5 max-w-md leading-7 text-slate-300">Entenda como funcionam os módulos, a contratação e as configurações necessárias.</p><Link href="/comercial/contratar" className="mt-8 inline-flex rounded-xl bg-orange-500 px-6 py-3.5 text-sm font-extrabold text-white transition hover:bg-orange-400">Fale com a equipe</Link></div>
           <div className="divide-y divide-white/15 border-y border-white/15">{FAQ.map(([q,a]) => <details key={q} className="group py-5"><summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-base font-bold marker:hidden">{q}<span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/25 text-xl text-orange-300 transition group-open:rotate-45">+</span></summary><p className="max-w-2xl pt-4 pr-10 text-sm leading-7 text-slate-300">{a}</p></details>)}</div>
         </div>
       </section>
-      <section className="bg-orange-500 px-5 py-16 text-center text-white sm:px-8 lg:py-20"><p className="text-xs font-extrabold uppercase tracking-[.2em] text-orange-100">Pronto para organizar sua operação?</p><h2 className="mx-auto mt-4 max-w-4xl text-4xl font-extrabold tracking-[-.04em] sm:text-5xl">Vamos encontrar a combinação ideal para o seu negócio.</h2><p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-orange-50">Converse com nossa equipe, tire suas dúvidas e entenda a disponibilidade de cada solução.</p><Link href="/comercial/contratar" className="mt-8 inline-flex rounded-xl bg-white px-8 py-4 text-sm font-extrabold text-orange-700 shadow-xl transition hover:-translate-y-1 hover:bg-orange-50">Conversar com a equipe <span className="ml-3">→</span></Link></section>
+      <section id="precos" className="bg-orange-500 px-5 py-16 text-center text-white sm:px-8 lg:py-20"><p className="text-xs font-extrabold uppercase tracking-[.2em] text-orange-100">Pronto para organizar sua operação?</p><h2 className="mx-auto mt-4 max-w-4xl text-4xl font-extrabold tracking-[-.04em] sm:text-5xl">Vamos encontrar a combinação ideal para o seu negócio.</h2><p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-orange-50">Converse com nossa equipe, tire suas dúvidas e entenda a disponibilidade de cada solução.</p><Link href="/comercial/contratar" className="mt-8 inline-flex rounded-xl bg-white px-8 py-4 text-sm font-extrabold text-orange-700 shadow-xl transition hover:-translate-y-1 hover:bg-orange-50">Conversar com a equipe <span className="ml-3">→</span></Link></section>
     </div>
   );
 }
