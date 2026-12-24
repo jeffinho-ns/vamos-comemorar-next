@@ -61,8 +61,8 @@ function ReservaNatalDescription({
 
   const renderEntries = (value: string) =>
     value
-      .replace(/^OPEN (?:BAR|FOOD):\\s*/i, "")
-      .split(/\\s*•\\s*/)
+      .replace(/^OPEN (?:BAR|FOOD):\s*/i, "")
+      .split(/\s*•\s*/)
       .map((entry) => entry.trim())
       .filter(Boolean)
       .flatMap((entry) =>
@@ -3728,9 +3728,15 @@ export default function CardapioBarPage({ params }: CardapioBarPageProps) {
                         {selectedItem.name}
                       </h2>
                       {selectedItem.description ? (
-                        <p className="mt-3 max-w-md text-sm leading-relaxed text-neutral-500">
-                          {selectedItem.description}
-                        </p>
+                        isReservaRooftop && /OPEN BAR:|OPEN FOOD:/i.test(selectedItem.description) ? (
+                          <div className="w-full max-w-2xl">
+                            <ReservaNatalDescription description={selectedItem.description} />
+                          </div>
+                        ) : (
+                          <p className="mt-3 max-w-md text-sm leading-relaxed text-neutral-500">
+                            {selectedItem.description}
+                          </p>
+                        )
                       ) : null}
                       <p className="mt-8 text-2xl font-semibold text-neutral-900">
                         {activeVariation && activeVariation.id !== "base" ? (
