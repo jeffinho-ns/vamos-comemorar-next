@@ -46,6 +46,54 @@ import MenuItemPrice from "@/app/components/MenuItemPrice";
 import { resolveMenuPriceDisplay } from "@/app/utils/menuItemPrice";
 
 // Constantes dos selos
+// Formatação temporária do menu especial de Natal do Reserva Rooftop.
+function ReservaNatalDescription({ description }: { description: string }) {
+  const sections = description
+    .split(/(?=OPEN BAR:|OPEN FOOD:)/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const renderEntries = (value: string) =>
+    value
+      .replace(/^OPEN (?:BAR|FOOD):\\s*/i, "")
+      .split(/\\s*•\\s*/)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .flatMap((entry) =>
+        entry.includes("*")
+          ? entry.split("*").map((part) => part.trim()).filter(Boolean)
+          : [entry],
+      );
+
+  return (
+    <div className="mt-5 space-y-5 text-left">
+      {sections.map((section, sectionIndex) => {
+        const isBar = /^OPEN BAR:/i.test(section);
+        const title = isBar ? "Open bar" : /^OPEN FOOD:/i.test(section) ? "Open food" : "Menu especial";
+        return (
+          <section key={sectionIndex} className="rounded-xl border border-[#e7d9c3] bg-[#fbf8f2] p-4 sm:p-5">
+            <h3 className="mb-3 border-b border-[#e7d9c3] pb-2 font-serif text-base font-bold uppercase tracking-[0.16em] text-[#6b4f2d]">
+              {title}
+            </h3>
+            <ul className="space-y-3">
+              {renderEntries(section).map((entry, index) => {
+                const separator = entry.indexOf(":");
+                const label = separator > 0 ? entry.slice(0, separator).trim() : "";
+                const detail = separator > 0 ? entry.slice(separator + 1).trim() : entry;
+                return (
+                  <li key={index} className="text-sm leading-relaxed text-[#5f574c]">
+                    {label ? <><strong className="font-semibold text-[#342b20]">{label}:</strong>{" "}{detail}</> : detail}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 const FOOD_SEALS: { [key: string]: { name: string; color: string } } = {
   "especial-do-dia": { name: "Especial do Dia", color: "#FF6B35" },
   vegetariano: { name: "Vegetariano", color: "#4CAF50" },
@@ -3825,9 +3873,13 @@ export default function CardapioBarPage({ params }: CardapioBarPageProps) {
                       />
                     </p>
                   )}
-                  <p className="text-sm sm:text-base text-gray-700 mb-6 leading-relaxed">
-                    {selectedItem.description}
-                  </p>
+                  {isReservaRooftop && /OPEN BAR:|OPEN FOOD:/i.test(selectedItem.description) ? (
+                    <ReservaNatalDescription description={selectedItem.description} />
+                  ) : (
+                    <p className="text-sm sm:text-base text-gray-700 mb-6 leading-relaxed">
+                      {selectedItem.description}
+                    </p>
+                  )}
 
                   {renderModalSeals(selectedItem.seals || [])}
 
