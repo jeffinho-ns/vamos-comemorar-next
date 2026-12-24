@@ -47,7 +47,13 @@ import { resolveMenuPriceDisplay } from "@/app/utils/menuItemPrice";
 
 // Constantes dos selos
 // Formatação temporária do menu especial de Natal do Reserva Rooftop.
-function ReservaNatalDescription({ description }: { description: string }) {
+function ReservaNatalDescription({
+  description,
+  compact = false,
+}: {
+  description: string;
+  compact?: boolean;
+}) {
   const sections = description
     .split(/(?=OPEN BAR:|OPEN FOOD:)/i)
     .map((part) => part.trim())
@@ -66,16 +72,16 @@ function ReservaNatalDescription({ description }: { description: string }) {
       );
 
   return (
-    <div className="mt-5 space-y-5 text-left">
+    <div className={compact ? "mt-3 space-y-3 text-left" : "mt-5 space-y-5 text-left"}>
       {sections.map((section, sectionIndex) => {
         const isBar = /^OPEN BAR:/i.test(section);
         const title = isBar ? "Open bar" : /^OPEN FOOD:/i.test(section) ? "Open food" : "Menu especial";
         return (
-          <section key={sectionIndex} className="rounded-xl border border-[#e7d9c3] bg-[#fbf8f2] p-4 sm:p-5">
+          <section key={sectionIndex} className={compact ? "rounded-lg border border-[#e7d9c3] bg-[#fbf8f2] p-3" : "rounded-xl border border-[#e7d9c3] bg-[#fbf8f2] p-4 sm:p-5"}>
             <h3 className="mb-3 border-b border-[#e7d9c3] pb-2 font-serif text-base font-bold uppercase tracking-[0.16em] text-[#6b4f2d]">
               {title}
             </h3>
-            <ul className="space-y-3">
+            <ul className={compact ? "space-y-2" : "space-y-3"}>
               {renderEntries(section).map((entry, index) => {
                 const separator = entry.indexOf(":");
                 const label = separator > 0 ? entry.slice(0, separator).trim() : "";
@@ -2089,9 +2095,13 @@ export default function CardapioBarPage({ params }: CardapioBarPageProps) {
                 {item.name}
               </h3>
               {item.description ? (
-                <p className="mt-1 line-clamp-3 text-sm text-neutral-500">
-                  {item.description}
-                </p>
+                isReservaRooftop && /OPEN BAR:|OPEN FOOD:/i.test(item.description) ? (
+                  <ReservaNatalDescription description={item.description} compact />
+                ) : (
+                  <p className="mt-1 line-clamp-3 text-sm text-neutral-500">
+                    {item.description}
+                  </p>
+                )
               ) : null}
               <div className="mt-auto flex w-full items-end justify-between gap-3 pt-4">
                 <p className="text-sm font-medium text-neutral-900">
@@ -2197,17 +2207,21 @@ export default function CardapioBarPage({ params }: CardapioBarPageProps) {
                   <MenuItemPrice item={item} promoClassName="text-rose-600" />
                 </p>
               )}
-              <p
-                className={`${isCleanStyle ? "text-[0.72rem]" : "text-xs sm:text-sm"} ${
-                  isCleanStyle
-                    ? "text-[#7a6d5b] leading-relaxed"
-                    : "text-gray-600"
-                }`}
-              >
-                {item.description.length > 120
-                  ? `${item.description.slice(0, 117)}...`
-                  : item.description}
-              </p>
+              {isReservaRooftop && /OPEN BAR:|OPEN FOOD:/i.test(item.description) ? (
+                <ReservaNatalDescription description={item.description} compact />
+              ) : (
+                <p
+                  className={`${isCleanStyle ? "text-[0.72rem]" : "text-xs sm:text-sm"} ${
+                    isCleanStyle
+                      ? "text-[#7a6d5b] leading-relaxed"
+                      : "text-gray-600"
+                  }`}
+                >
+                  {item.description.length > 120
+                    ? `${item.description.slice(0, 117)}...`
+                    : item.description}
+                </p>
+              )}
               {/* Adicionais (prévia no card) */}
               {item.toppings && item.toppings.length > 0 && (
                 <div className="mt-1 space-y-0.5">
