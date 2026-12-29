@@ -3013,14 +3013,14 @@ export default function CardapioAdminPage() {
     }));
   };
 
-  const scopedItemGallery = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && imageGalleryField === 'imageUrl';
-  const mediaBarId = Number(itemForm.barId);
+  const scopedItemGallery = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(imageGalleryField);
+  const mediaBarId = Number(imageGalleryField === 'imageUrl' ? itemForm.barId : editingBar?.id);
   useEffect(() => {
     setMediaHouse(null);
     setMediaHouseError('');
     if (!showImageGalleryModal || !scopedItemGallery) return;
     if (!Number.isSafeInteger(mediaBarId) || mediaBarId <= 0) {
-      setMediaHouseError('Selecione o estabelecimento do item antes de abrir a galeria.');
+      setMediaHouseError('Selecione o estabelecimento do item ou salve o novo estabelecimento antes de abrir a galeria.');
       return;
     }
     const controller = new AbortController();
@@ -3043,7 +3043,7 @@ export default function CardapioAdminPage() {
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    if (!(process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && field === 'imageUrl')) fetchGalleryImages();
+    if (!(process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(field))) fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   // Função para selecionar imagem da galeria
