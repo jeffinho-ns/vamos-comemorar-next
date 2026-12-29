@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MdDelete, MdEdit, MdLink, MdSwapHoriz, MdUpload } from "react-icons/md";
 import ImageCropModal from "@/app/components/ImageCropModal";
+import EstablishmentMediaPicker from "@/app/components/EstablishmentMediaPicker";
+import { getApiUrl } from "@/app/config/api";
+import { authHeaders } from "@/app/utils/readAuthToken";
 import {
   getDownloadURLsForStoragePaths,
   listImagePathsFromStoragePrefix,
@@ -146,6 +149,56 @@ function readViewerEmailLower(): string {
 }
 
 export default function AdminGaleriaPage() {
+  if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true') return <ScopedGalleryPage />;
+  return <LegacyGalleryPage />;
+}
+
+function ScopedGalleryPage() {
+  const { canAccessCardapio, canEditCardapio, isSuperAdmin } = useSaasAccess();
+  const [legacy, setLegacy] = useState(false);
+  const [houses, setHouses] = useState<{ id: number; name: string }[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(getApiUrl().replace(/\/+$/, '') + '/api/media/establishments', {
+      headers: authHeaders(), cache: 'no-store', signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error('Não foi possível carregar os estabelecimentos (' + response.status + ').');
+      const data = await response.json();
+      if (!controller.signal.aborted) {
+        setHouses(data.establishments);
+        setSelected(data.establishments.length === 1 ? Number(data.establishments[0].id) : null);
+      }
+    }).catch(e => {
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Erro ao carregar galeria.');
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
+  if (legacy && isSuperAdmin) return <div><button type="button" onClick={() => setLegacy(false)}>Voltar à galeria por estabelecimento</button><LegacyGalleryPage /></div>;
+  return <AdminSaasGuard allowed={canAccessCardapio}>
+    <div className="p-6 space-y-4">
+      <h1 className="text-2xl font-bold">Galeria de Imagens</h1>
+      {isSuperAdmin && <button type="button" onClick={() => setLegacy(true)}>Abrir galeria legada</button>}
+      {loading && <p role="status">Carregando estabelecimentos...</p>}
+      {error && <p role="alert">{error}</p>}
+      {!loading && !error && houses.length === 0 && <p>Nenhum estabelecimento autorizado.</p>}
+      {houses.length > 0 && <label className="block">Estabelecimento
+        <select className="block border rounded p-2" value={selected ?? ''} onChange={e => { setSelected(Number(e.target.value) || null); setCopied(false); }}>
+          <option value="">Selecione</option>
+          {houses.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+        </select>
+      </label>}
+      {selected !== null && <EstablishmentMediaPicker establishmentId={selected} canUpload={canEditCardapio}
+        onSelect={(_asset, url) => { setCopied(false); navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setError('Não foi possível copiar o link.')); }} />}
+      {copied && <p role="status">Link da imagem copiado.</p>}
+    </div>
+  </AdminSaasGuard>;
+}
+
+function LegacyGalleryPage() {
   const { canAccessCardapio } = useSaasAccess();
   const API_URL =
     process.env.NEXT_PUBLIC_API_URL ||
