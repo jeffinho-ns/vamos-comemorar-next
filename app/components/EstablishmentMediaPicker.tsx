@@ -16,14 +16,15 @@ type Props = {
   establishmentId: number;
   onSelect: (asset: MediaAsset, absoluteUrl: string) => void;
   canUpload?: boolean;
+  module?: 'cardapio' | 'eventos';
 };
 
 // Remount on house changes to prevent stale selections or uploads.
 export default function EstablishmentMediaPicker(props: Props) {
-  return <ScopedPicker key={props.establishmentId} {...props} />;
+  return <ScopedPicker key={props.establishmentId + ':' + (props.module || 'cardapio')} {...props} />;
 }
 
-function ScopedPicker({ establishmentId, onSelect, canUpload = false }: Props) {
+function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = 'cardapio' }: Props) {
   const [assets, setAssets] = useState<MediaAsset[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -64,7 +65,7 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false }: Props) {
     const timer = window.setTimeout(async () => {
       try {
         if (!Number.isSafeInteger(establishmentId) || establishmentId <= 0) throw new Error('Selecione um estabelecimento válido.');
-        const query = new URLSearchParams({ page: String(page), limit: '30', search });
+        const query = new URLSearchParams({ page: String(page), limit: '30', search, module });
         const response = await fetch(endpoint + '?' + query, { headers: headers(), cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('Não foi possível carregar a galeria (' + response.status + ').');
         const data = await response.json();
@@ -79,7 +80,7 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false }: Props) {
       }
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [endpoint, establishmentId, page, search, revision]);
+  }, [endpoint, establishmentId, page, search, revision, module]);
 
   async function send(blob: Blob, name: string) {
     if (!canUpload || uploadLock.current) return;
@@ -91,7 +92,7 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false }: Props) {
     try {
       const body = new FormData();
       body.append('image', blob, name);
-      const response = await fetch(endpoint, { method: 'POST', headers: headers(), body, signal: controller.signal });
+      const response = await fetch(endpoint + '?module=' + module, { method: 'POST', headers: headers(), body, signal: controller.signal });
       if (!response.ok) throw new Error('Não foi possível cadastrar a imagem (' + response.status + ').');
       const { asset } = await response.json() as { asset: MediaAsset };
       if (Number(asset.establishment_id) !== establishmentId) throw new Error('Estabelecimento divergente.');
