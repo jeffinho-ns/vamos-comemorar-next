@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
+import EventMediaPicker from "@/app/components/EventMediaPicker";
 import Modal from "../ui/Modal";
 import { MdSearch, MdUpload, MdDelete } from "react-icons/md";
 import { uploadImage as uploadImageToFirebase } from "@/app/services/uploadService";
@@ -243,7 +244,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    fetchGalleryImages();
+    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   // Função para selecionar imagem da galeria
@@ -743,6 +744,12 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
         overlayClassName="fixed inset-0 bg-black bg-opacity-50"
       >
         <div className="bg-white rounded-lg shadow-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
+            <div className="p-6 overflow-y-auto">
+              <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
+              <EventMediaPicker placeId={Number(idPlace)} onSelect={url => handleSelectGalleryImage(url, url, url)} />
+            </div>
+          ) : (<>
           <div className="p-6 border-b">
             <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -869,6 +876,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
               </div>
             )}
           </div>
+          </>)}
         </div>
       </Modal>
     </Modal>
