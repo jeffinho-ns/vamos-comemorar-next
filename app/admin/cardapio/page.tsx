@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Gate from '@/app/components/Gate';
+import EstablishmentMediaPicker from '@/app/components/EstablishmentMediaPicker';
+import { getApiUrl } from '@/app/config/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import Image from 'next/image';
 import {
@@ -874,6 +876,8 @@ export default function CardapioAdminPage() {
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showItemModal, setShowItemModal] = useState(false);
   const [showImageGalleryModal, setShowImageGalleryModal] = useState(false);
+  const [mediaHouse, setMediaHouse] = useState<{ barId: number; id: number } | null>(null);
+  const [mediaHouseError, setMediaHouseError] = useState('');
   const [showTrashModal, setShowTrashModal] = useState(false);
   const [showImageEditorModal, setShowImageEditorModal] = useState(false);
   const [showCropModal, setShowCropModal] = useState(false);
@@ -3009,11 +3013,37 @@ export default function CardapioAdminPage() {
     }));
   };
 
+  const scopedItemGallery = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && imageGalleryField === 'imageUrl';
+  const mediaBarId = Number(itemForm.barId);
+  useEffect(() => {
+    setMediaHouse(null);
+    setMediaHouseError('');
+    if (!showImageGalleryModal || !scopedItemGallery) return;
+    if (!Number.isSafeInteger(mediaBarId) || mediaBarId <= 0) {
+      setMediaHouseError('Selecione o estabelecimento do item antes de abrir a galeria.');
+      return;
+    }
+    const controller = new AbortController();
+    const base = getApiUrl().replace(/\/+$/, '');
+    fetch(base + '/api/media/cardapio-bars/' + mediaBarId + '/establishment', {
+      headers: authHeaders(), cache: 'no-store', signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error('Não foi possível autorizar a galeria (' + response.status + ').');
+      const data = await response.json();
+      const id = Number(data.establishmentId);
+      if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Estabelecimento inválido.');
+      if (!controller.signal.aborted) setMediaHouse({ barId: mediaBarId, id });
+    }).catch(error => {
+      if (!controller.signal.aborted) setMediaHouseError(error instanceof Error ? error.message : 'Erro ao abrir galeria.');
+    });
+    return () => controller.abort();
+  }, [showImageGalleryModal, scopedItemGallery, mediaBarId]);
+
   // Função para abrir galeria de imagens
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    fetchGalleryImages();
+    if (!(process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && field === 'imageUrl')) fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   // Função para selecionar imagem da galeria
@@ -6308,6 +6338,12 @@ export default function CardapioAdminPage() {
           }}
           title="Galeria de Imagens"
         >
+          {scopedItemGallery ? (
+            mediaHouseError ? <p role="alert" className="text-red-700">{mediaHouseError}</p> :
+            mediaHouse?.barId === mediaBarId ? <EstablishmentMediaPicker establishmentId={mediaHouse.id} canUpload
+              onSelect={(_asset, url) => handleSelectGalleryImage(url, url)} /> :
+            <p role="status">Validando estabelecimento...</p>
+          ) : (
           <div className="space-y-4">
             {/* Header com busca e ações */}
             <div className="flex flex-col sm:flex-row gap-3">
@@ -6473,6 +6509,7 @@ export default function CardapioAdminPage() {
               </>
             )}
           </div>
+          )}
         </Modal>
 
         {/* Trash Modal - Lixeira */}
