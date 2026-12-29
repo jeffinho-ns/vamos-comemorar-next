@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MdClose, MdSave, MdUpload, MdDelete, MdKeyboardArrowUp, MdKeyboardArrowDown } from 'react-icons/md';
 import Image from 'next/image';
+import EventMediaPicker from '@/app/components/EventMediaPicker';
 import { ExecutiveEvent, ExecutiveEventForm } from '@/app/types/executiveEvents';
 import { Establishment } from '@/app/hooks/useEstablishments';
 import { uploadImage } from '@/app/services/uploadService';
@@ -448,7 +449,7 @@ export default function ExecutiveEventModal({
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    fetchGalleryImages();
+    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   const pickPersistValue = useCallback((filename: string, fullUrl?: string | null) => {
@@ -971,6 +972,18 @@ export default function ExecutiveEventModal({
                 </div>
               </div>
               
+              {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
+                <div className="p-6 bg-white text-gray-900">
+                  {(() => {
+                    const matches = establishments.filter(e => String(e.id) === String(formData.establishment_id));
+                    const source = matches.length === 1 ? matches[0].catalogSource : undefined;
+                    return source === 'place' || source === 'bar' ? (
+                      <EventMediaPicker placeId={Number(formData.establishment_id)} source={source}
+                        onSelect={url => handleSelectGalleryImage(url, url, url)} />
+                    ) : <p role="alert">Não foi possível identificar a origem do estabelecimento. Selecione uma casa com cadastro válido.</p>;
+                  })()}
+                </div>
+              ) : (
               <div className="p-6">
                 <div className="mb-4 flex items-center gap-2">
                   <input
@@ -1059,6 +1072,7 @@ export default function ExecutiveEventModal({
                   </div>
                 )}
               </div>
+              )}
             </motion.div>
           </motion.div>
         )}
