@@ -4,13 +4,14 @@ import EstablishmentMediaPicker from './EstablishmentMediaPicker';
 import { getApiUrl } from '@/app/config/api';
 import { authHeaders } from '@/app/utils/readAuthToken';
 
-export default function EventMediaPicker({ placeId, onSelect }: {
+export default function EventMediaPicker({ placeId, onSelect, source = 'place' }: {
   placeId: number;
+  source?: 'place' | 'bar';
   onSelect: (url: string) => void;
 }) {
-  return <ResolvedPicker key={placeId} placeId={placeId} onSelect={onSelect} />;
+  return <ResolvedPicker key={source + ':' + placeId} placeId={placeId} source={source} onSelect={onSelect} />;
 }
-function ResolvedPicker({ placeId, onSelect }: { placeId: number; onSelect: (url: string) => void }) {
+function ResolvedPicker({ placeId, onSelect, source = 'place' }: { placeId: number; source?: 'place' | 'bar'; onSelect: (url: string) => void }) {
   const [id, setId] = useState<number | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -19,7 +20,7 @@ function ResolvedPicker({ placeId, onSelect }: { placeId: number; onSelect: (url
       return;
     }
     const controller = new AbortController();
-    fetch(getApiUrl().replace(/\/+$/, '') + '/api/media/event-places/' + placeId + '/establishment?module=eventos', {
+    fetch(getApiUrl().replace(/\/+$/, '') + (source === 'bar' ? '/api/media/cardapio-bars/' : '/api/media/event-places/') + placeId + '/establishment?module=eventos', {
       headers: authHeaders(), cache: 'no-store', signal: controller.signal,
     }).then(async res => {
       if (!res.ok) throw new Error('Galeria indisponível (' + res.status + ').');
@@ -31,7 +32,7 @@ function ResolvedPicker({ placeId, onSelect }: { placeId: number; onSelect: (url
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Erro ao carregar galeria.');
     });
     return () => controller.abort();
-  }, [placeId]);
+  }, [placeId, source]);
   if (error) return <p role="alert">{error}</p>;
   if (id === null) return <p role="status">Validando estabelecimento...</p>;
   return <EstablishmentMediaPicker establishmentId={id} module="eventos" canUpload onSelect={(_asset, url) => onSelect(url)} />;
