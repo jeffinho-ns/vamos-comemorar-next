@@ -570,6 +570,30 @@ export default function DashboardLayout({
     ];
   }
 
+  const localModuleAdmin =
+    clientSessionReady &&
+    typeof window !== "undefined" &&
+    (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") &&
+    !hasStoredAuth &&
+    (pathname === "/admin/cardapio" || pathname === "/admin/restaurant-reservations");
+  if (localModuleAdmin) {
+    navLinks = [
+      { href: "/admin/cardapio", label: "Cardápio", icon: MdRestaurant },
+      { href: "/admin/restaurant-reservations", label: "Reservas", icon: MdEditCalendar },
+    ];
+  }
+
+  navLinks = withGalleryNavLink(
+    navLinks,
+    { href: "/admin/galeria", label: "Galeria", icon: MdPhotoLibrary },
+    canSeeGalleryNav({
+      canAccessCardapio,
+      canAccessGallery,
+      isSuperAdmin,
+      navHrefs: navLinks.map((link) => link.href),
+    }),
+  );
+
   const navItems = groupNavLinks(navLinks);
 
   const getActiveLabel = () => {
@@ -594,30 +618,6 @@ export default function DashboardLayout({
     }
     return activeLink ? activeLink.label : "Admin";
   };
-
-  const localModuleAdmin =
-    clientSessionReady &&
-    typeof window !== "undefined" &&
-    (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") &&
-    !hasStoredAuth &&
-    (pathname === "/admin/cardapio" || pathname === "/admin/restaurant-reservations");
-  if (localModuleAdmin) {
-    navLinks = [
-      { href: "/admin/cardapio", label: "Cardápio", icon: MdRestaurant },
-      { href: "/admin/restaurant-reservations", label: "Reservas", icon: MdEditCalendar },
-    ];
-  }
-
-  navLinks = withGalleryNavLink(
-    navLinks,
-    { href: "/admin/galeria", label: "Galeria", icon: MdPhotoLibrary },
-    canSeeGalleryNav({
-      canAccessCardapio,
-      canAccessGallery,
-      isSuperAdmin,
-      navHrefs: navLinks.map((link) => link.href),
-    }),
-  );
 
   // Se não há links disponíveis para o usuário, redireciona para acesso negado
   useEffect(() => {

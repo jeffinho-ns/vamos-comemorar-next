@@ -15,14 +15,15 @@ import { useCan } from "./useCan";
 export function useRequireSaasModule(allowed: boolean) {
   const router = useRouter();
   const pathname = usePathname();
-  const { entitlementsLoading } = useSaasAccess();
+  const { entitlementsLoading, isLoading } = useSaasAccess();
   const { canModule, canPermission } = useCan();
   const { entitlements } = useEntitlements();
   const { allowAll, legacyScoped } = entitlements;
   const enforce = shouldEnforceEntitlements(entitlements);
+  const permissionsLoading = entitlementsLoading || isLoading;
 
   useEffect(() => {
-    if (!enforce || entitlementsLoading || allowAll || legacyScoped || allowed) {
+    if (!enforce || permissionsLoading || allowAll || legacyScoped || allowed) {
       return;
     }
     const fallback = firstAllowedAdminPath(canModule, allowAll, canPermission);
@@ -34,7 +35,7 @@ export function useRequireSaasModule(allowed: boolean) {
     router.replace("/admin");
   }, [
     enforce,
-    entitlementsLoading,
+    permissionsLoading,
     allowAll,
     legacyScoped,
     allowed,
@@ -45,10 +46,10 @@ export function useRequireSaasModule(allowed: boolean) {
   ]);
 
   const guardLoading =
-    enforce && entitlementsLoading && !allowAll && !legacyScoped && !allowed;
+    enforce && permissionsLoading && !allowAll && !legacyScoped && !allowed;
 
   const blocked =
-    enforce && !entitlementsLoading && !allowed && !allowAll && !legacyScoped;
+    enforce && !permissionsLoading && !allowed && !allowAll && !legacyScoped;
 
   return { guardLoading, blocked };
 }
