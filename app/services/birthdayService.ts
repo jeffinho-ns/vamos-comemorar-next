@@ -1,6 +1,12 @@
 // app/services/birthdayService.ts
 
+import { authHeaders } from '../utils/readAuthToken';
+
 const API_BASE_URL = 'https://api.agilizaiapp.com.br/api';
+
+function birthdayAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { ...extra, ...(authHeaders() as Record<string, string>) };
+}
 
 export interface BirthdayReservation {
   id: number;
@@ -62,10 +68,10 @@ export class BirthdayService {
       
       const response = await fetch(`${API_BASE_URL}/birthday-reservations`, {
         method: 'GET',
-        headers: {
+        headers: birthdayAuthHeaders({
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-        },
+        }),
         mode: 'cors',
       });
       
@@ -91,10 +97,10 @@ export class BirthdayService {
     try {
       const response = await fetch(`${API_BASE_URL}/birthday-reservations`, {
         method: 'POST',
-        headers: {
+        headers: birthdayAuthHeaders({
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-        },
+        }),
         body: JSON.stringify(data),
         mode: 'cors',
       });
@@ -124,7 +130,9 @@ export class BirthdayService {
 
   static async getBirthdayReservationById(id: number): Promise<BirthdayReservation> {
     try {
-      const response = await fetch(`${API_BASE_URL}/birthday-reservations/${id}`);
+      const response = await fetch(`${API_BASE_URL}/birthday-reservations/${id}`, {
+        headers: birthdayAuthHeaders(),
+      });
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -145,10 +153,10 @@ export class BirthdayService {
       
       const response = await fetch(url, {
         method: 'GET',
-        headers: {
+        headers: birthdayAuthHeaders({
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-        },
+        }),
         mode: 'cors',
       });
       
@@ -175,9 +183,9 @@ export class BirthdayService {
     try {
       const response = await fetch(`${API_BASE_URL}/birthday-reservations/${id}`, {
         method: 'PUT',
-        headers: {
+        headers: birthdayAuthHeaders({
           'Content-Type': 'application/json',
-        },
+        }),
         body: JSON.stringify(data),
       });
       if (!response.ok) {
@@ -195,6 +203,7 @@ export class BirthdayService {
     try {
       const response = await fetch(`${API_BASE_URL}/birthday-reservations/${id}`, {
         method: 'DELETE',
+        headers: birthdayAuthHeaders(),
       });
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);

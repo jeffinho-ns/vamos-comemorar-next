@@ -21,10 +21,11 @@ export function isAdminApiRequestUrl(url: string): boolean {
 export function mergeAdminApiHeaders(url: string, initHeaders?: HeadersInit): Headers {
   const headers = new Headers(initHeaders);
   if (!isAdminApiRequestUrl(url)) return headers;
-  if (!headers.has("Authorization")) return headers;
   const auth = authHeaders() as Record<string, string>;
   if (auth.Authorization) {
     headers.set("Authorization", auth.Authorization);
+  } else if (!headers.has("Authorization")) {
+    return headers;
   }
   if (auth["x-organization-id"]) {
     headers.set("x-organization-id", auth["x-organization-id"]);

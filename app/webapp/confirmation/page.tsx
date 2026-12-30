@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import logoBlue from "@/app/assets/logo-agilizai-h.png";
 import Image from "next/image";
 import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
+import { authHeaders } from "@/app/utils/readAuthToken";
 
 interface Reserva {
   id: number;
@@ -49,7 +50,9 @@ function ReservationDetails() {
 
     const fetchReserva = async () => {
       try {
-        const response = await fetch(`${API_URL}/api/reservas/${reservaId}`);
+        const response = await fetch(`${API_URL}/api/reservas/${reservaId}`, {
+          headers: authHeaders(),
+        });
         if (response.ok) {
           const data: Reserva = await response.json();
           if (data.user_id === Number(userId)) {

@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Modal from "../../../components/ui/Modal";
 import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
+import { authHeaders } from "@/app/utils/readAuthToken";
 
 interface ReservationModalProps {
   isOpen: boolean;
@@ -19,7 +20,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({ isOpen, onRequestCl
 
   useEffect(() => {
     if (isOpen && eventId) {
-      fetch(`${API_URL}/api/reservas/${eventId}`)
+      fetch(`${API_URL}/api/reservas/${eventId}`, { headers: authHeaders() })
         .then((response) => {
           if (!response.ok) {
             throw new Error("Falha ao carregar os dados da reserva");

@@ -65,6 +65,7 @@ import {
 } from "@/app/utils/reservationStatus";
 import { filterEstablishmentsByModule } from "@/app/utils/establishmentModuleAccess";
 import { RESERVA_PINHEIROS_PLACE_ID } from "@/app/config/reservaEstablishments";
+import { authHeaders } from "@/app/utils/readAuthToken";
 
 interface Establishment {
   id: number;
@@ -1466,10 +1467,10 @@ export default function RestaurantReservationsPage() {
             : `${reservationApiBase(reservation.reservation_kind)}/${reservation.id}`
         }`,
         usePostCheckIn
-          ? { method: "POST", headers: { "Content-Type": "application/json" } }
+          ? { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() } }
           : {
               method: "PUT",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...authHeaders() },
               body: JSON.stringify({
                 status: "checked-in",
                 check_in_time: new Date().toISOString(),
@@ -1511,10 +1512,10 @@ export default function RestaurantReservationsPage() {
             : `${reservationApiBase(reservation.reservation_kind)}/${reservation.id}`
         }`,
         usePostCheckOut
-          ? { method: "POST", headers: { "Content-Type": "application/json" } }
+          ? { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() } }
           : {
               method: "PUT",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...authHeaders() },
               body: JSON.stringify({
                 status: "completed",
                 check_out_time: new Date().toISOString(),

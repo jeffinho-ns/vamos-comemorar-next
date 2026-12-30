@@ -424,9 +424,25 @@ test("admin injeta token cookie-first e x-organization-id nas chamadas da API", 
     Authorization: "Bearer keep",
   });
   assert.equal(untouched.get("x-organization-id"), null);
+  const fromCookie = mergeAdminApiHeaders("https://api.agilizaiapp.com.br/api/restaurant-reservations");
+  assert.equal(fromCookie.get("Authorization"), "Bearer cookie-or-storage-token");
+  assert.equal(fromCookie.get("x-organization-id"), "9");
+  const previousWindowForAnon = (globalThis as { window?: unknown }).window;
+  (globalThis as { window: { sessionStorage: Storage; localStorage: { getItem: (key: string) => string | null } } }).window = {
+    sessionStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+      clear: () => {},
+      key: () => null,
+      length: 0,
+    },
+    localStorage: { getItem: () => null },
+  };
   const anonymous = mergeAdminApiHeaders("https://api.agilizaiapp.com.br/api/places");
   assert.equal(anonymous.get("Authorization"), null);
   assert.equal(anonymous.get("x-organization-id"), null);
+  (globalThis as { window?: unknown }).window = previousWindowForAnon;
   setActiveOrganizationId(null);
   (globalThis as { window?: unknown }).window = previousWindow;
   (globalThis as { localStorage?: unknown }).localStorage = previousLocalStorage;
@@ -443,6 +459,28 @@ test("check-in admin do QR envia autenticação", () => {
   const qrcode = readFileSync(new URL("../app/admin/qrcode/page.tsx", import.meta.url), "utf8");
   assert.match(qrcode, /authHeaders/);
   assert.match(qrcode, /\/api\/checkin/);
+});
+
+test("ocupação e check-in de reservas enviam autenticação", () => {
+  const modal = readFileSync(new URL("../app/components/ReservationModal.tsx", import.meta.url), "utf8");
+  const waitlist = readFileSync(new URL("../app/components/WaitlistModal.tsx", import.meta.url), "utf8");
+  const allocate = readFileSync(new URL("../app/components/AllocateTableModal.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/admin/restaurant-reservations/page.tsx", import.meta.url), "utf8");
+  assert.match(modal, /authHeaders\(\)/);
+  assert.match(waitlist, /authHeaders\(\)/);
+  assert.match(allocate, /authHeaders\(\)/);
+  assert.match(page, /authHeaders\(\)/);
+});
+
+test("proxies de reservas e waitlist encaminham autenticação", () => {
+  const waitlist = readFileSync(new URL("../app/api/waitlist/route.ts", import.meta.url), "utf8");
+  const walkIns = readFileSync(new URL("../app/api/walk-ins/route.ts", import.meta.url), "utf8");
+  const areas = readFileSync(new URL("../app/api/restaurant-areas/route.ts", import.meta.url), "utf8");
+  const forward = readFileSync(new URL("../app/utils/forwardAuth.ts", import.meta.url), "utf8");
+  assert.match(waitlist, /forwardAuthHeaders/);
+  assert.match(walkIns, /forwardAuthHeaders/);
+  assert.match(areas, /forwardAuthHeaders/);
+  assert.match(forward, /x-organization-id/);
 });
 
 test("páginas públicas do cardápio aquecem a mesma base local e não enviam token", () => {
