@@ -4,6 +4,7 @@ import jsQR from "jsqr";
 import { io, Socket } from "socket.io-client";
 import AdminSaasGuard from "@/app/components/AdminSaasGuard";
 import { useSaasAccess } from "@/app/hooks/useSaasAccess";
+import { authHeaders } from "@/app/utils/readAuthToken";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "https://api.agilizaiapp.com.br";
@@ -45,7 +46,7 @@ export default function QRCodeScanner() {
     try {
       const response = await fetch(`${API_URL}/api/checkin`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ qrCodeData: qrCodeValue }),
       });
       const data = await response.json();

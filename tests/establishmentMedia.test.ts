@@ -439,6 +439,12 @@ test("layout admin instala o interceptor e recarrega ao trocar organização", (
   assert.match(layout, /window\.location\.reload/);
 });
 
+test("check-in admin do QR envia autenticação", () => {
+  const qrcode = readFileSync(new URL("../app/admin/qrcode/page.tsx", import.meta.url), "utf8");
+  assert.match(qrcode, /authHeaders/);
+  assert.match(qrcode, /\/api\/checkin/);
+});
+
 test("páginas públicas do cardápio aquecem a mesma base local e não enviam token", () => {
   const slug = readFileSync(new URL("../app/cardapio/[slug]/page.tsx", import.meta.url), "utf8");
   const listing = readFileSync(new URL("../app/cardapio/page.tsx", import.meta.url), "utf8");
