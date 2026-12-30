@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   isEstablishmentMediaEnabled,
+  isEstablishmentMediaEnabledFor,
+  parseEstablishmentMediaAllowlist,
+  shouldUseEstablishmentMediaCatalog,
+  classifyEstablishmentMediaFlow,
   persistStoragePath,
   previewUrlFromStoragePath,
   mediaErrorMessage,
@@ -43,6 +47,143 @@ test("flag da galeria permanece desligada por padrão", () => {
   } else {
     process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED = previous;
   }
+});
+
+test("allowlist da galeria permanece inerte com a flag desligada", () => {
+  assert.equal(isEstablishmentMediaEnabledFor(100, "false", "100"), false);
+  assert.equal(isEstablishmentMediaEnabledFor(100, undefined, "100"), false);
+});
+
+test("allowlist vazia não libera nenhuma casa quando a flag está ligada", () => {
+  assert.equal(shouldUseEstablishmentMediaCatalog("true", ""), false);
+  assert.equal(shouldUseEstablishmentMediaCatalog("true", undefined), false);
+  assert.equal(isEstablishmentMediaEnabledFor(7, "true", ""), false);
+  assert.equal(isEstablishmentMediaEnabledFor(100, "true", undefined), false);
+  assert.deepEqual(parseEstablishmentMediaAllowlist(""), { status: "empty" });
+  assert.deepEqual(parseEstablishmentMediaAllowlist(undefined), { status: "empty" });
+});
+
+test("allowlist inválida falha fechado e ninguém entra no fluxo novo", () => {
+  for (const raw of ["abc", "10,abc", "1e2", "10.5", "0", "-3", "10,", ",10", "10,,11", "01"]) {
+    assert.deepEqual(parseEstablishmentMediaAllowlist(raw), { status: "invalid" }, raw);
+    assert.equal(shouldUseEstablishmentMediaCatalog("true", raw), false, raw);
+    assert.equal(isEstablishmentMediaEnabledFor(10, "true", raw), false, raw);
+  }
+});
+
+test("allowlist preenchida limita a galeria aos IDs canônicos listados", () => {
+  assert.deepEqual(parseEstablishmentMediaAllowlist("100, 101"), { status: "ok", ids: [100, 101] });
+  assert.equal(shouldUseEstablishmentMediaCatalog("true", "100,101"), true);
+  assert.equal(isEstablishmentMediaEnabledFor(100, "true", "100"), true);
+  assert.equal(isEstablishmentMediaEnabledFor(7, "true", "100"), false);
+  assert.equal(isEstablishmentMediaEnabledFor(null, "true", "100"), false);
+});
+
+test("flag sozinha não concede o catálogo novo sem allowlist e sem API", () => {
+  assert.equal(isEstablishmentMediaEnabled("true"), true);
+  assert.equal(shouldUseEstablishmentMediaCatalog("true", ""), false);
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: true,
+      allowlistIds: [100],
+      listStatus: 200,
+      listedIds: [],
+      mappingStatus: 200,
+      canonicalId: 100,
+      assetsStatus: 200,
+    }),
+    "legacy",
+  );
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: true,
+      allowlistIds: [100],
+      listStatus: 200,
+      listedIds: [100],
+      mappingStatus: 200,
+      canonicalId: 100,
+      assetsStatus: 403,
+    }),
+    "deny",
+  );
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: true,
+      allowlistIds: [100],
+      listStatus: 200,
+      listedIds: [100],
+      mappingStatus: 200,
+      canonicalId: 100,
+      assetsStatus: 200,
+    }),
+    "scoped",
+  );
+});
+
+test("casa fora da allowlist permanece no fluxo legado autorizado", () => {
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: true,
+      allowlistIds: [100],
+      listStatus: 200,
+      listedIds: [100],
+      mappingStatus: 404,
+      canonicalId: null,
+      assetsStatus: null,
+    }),
+    "legacy",
+  );
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: false,
+      allowlistIds: [100],
+      listStatus: 200,
+      listedIds: [100],
+      mappingStatus: 200,
+      canonicalId: 100,
+      assetsStatus: 200,
+    }),
+    "legacy",
+  );
+});
+
+test("API 404 de flag desligada mantém legado; 401/403/409 não abrem acervo global", () => {
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: true,
+      allowlistIds: [100],
+      listStatus: 404,
+      listedIds: [],
+      mappingStatus: null,
+      canonicalId: null,
+      assetsStatus: null,
+    }),
+    "legacy",
+  );
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: true,
+      allowlistIds: [100],
+      listStatus: 403,
+      listedIds: [],
+      mappingStatus: null,
+      canonicalId: null,
+      assetsStatus: null,
+    }),
+    "deny",
+  );
+  assert.equal(
+    classifyEstablishmentMediaFlow({
+      catalogEnabled: true,
+      allowlistIds: [100],
+      listStatus: 200,
+      listedIds: [100],
+      mappingStatus: 200,
+      canonicalId: 100,
+      assetsStatus: 409,
+    }),
+    "deny",
+  );
 });
 
 test("persistStoragePath grava object path e não URL absoluta quando o path existe", () => {
@@ -395,6 +536,61 @@ test("criar place com flag ligada não exige placeId antes do POST", () => {
   const modal = readFileSync(new URL("../app/components/places/placeModal.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(modal, /Salve o local antes de enviar logo e fotos ao acervo/);
   assert.match(modal, /uploadSharedImageViaApi/);
+});
+
+test("superfícies admin não entram no catálogo só com a flag pública", () => {
+  const files = [
+    "../app/admin/galeria/page.tsx",
+    "../app/admin/cardapio/page.tsx",
+    "../app/components/events/AddEvent.tsx",
+    "../app/components/EditEvent/EditEvent.tsx",
+    "../app/components/DuplicateEvent/DuplicateEvent.tsx",
+    "../app/components/ExecutiveEventModal.tsx",
+    "../app/components/places/placeModal.tsx",
+    "../app/components/editPlace/editPlaceModal.tsx",
+    "../app/components/EventMediaPicker.tsx",
+    "../app/components/PlaceMediaPicker.tsx",
+  ];
+  for (const relative of files) {
+    const source = readFileSync(new URL(relative, import.meta.url), "utf8");
+    assert.match(source, /shouldUseEstablishmentMediaCatalog|decideEstablishmentMediaFlow|isEstablishmentMediaEnabledFor/, relative);
+    assert.doesNotMatch(
+      source,
+      /process\.env\.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === ['"]true['"]/,
+      relative,
+    );
+  }
+  const galeria = readFileSync(new URL("../app/admin/galeria/page.tsx", import.meta.url), "utf8");
+  assert.match(galeria, /shouldUseEstablishmentMediaCatalog/);
+  assert.match(galeria, /listAuthorizedMediaEstablishments|decideEstablishmentMediaFlow/);
+  assert.match(galeria, /LegacyGalleryPage/);
+  const cardapio = readFileSync(new URL("../app/admin/cardapio/page.tsx", import.meta.url), "utf8");
+  assert.match(cardapio, /decideEstablishmentMediaFlow/);
+  assert.doesNotMatch(cardapio, /A galeria nova ainda não está habilitada para este estabelecimento/);
+});
+
+test("leitura do cardápio não habilita upload da galeria", () => {
+  const access = readFileSync(new URL("../app/hooks/useSaasAccess.ts", import.meta.url), "utf8");
+  const legacy = readFileSync(new URL("../app/hooks/useUserPermissions.ts", import.meta.url), "utf8");
+  assert.match(access, /canEditCardapio: resolvePermission\("cardapio:update", legacy\.canEditCardapio\)/);
+  assert.doesNotMatch(access, /canEditCardapio: resolvePermission\("cardapio:update", legacy\.canAccessCardapio\)/);
+  assert.match(legacy, /can_create_cardapio === true \|\| p\.can_edit_cardapio === true/);
+});
+
+test("pickers confirmam a casa na API e não caem no acervo global após recusa", () => {
+  const eventPicker = readFileSync(new URL("../app/components/EventMediaPicker.tsx", import.meta.url), "utf8");
+  const placePicker = readFileSync(new URL("../app/components/PlaceMediaPicker.tsx", import.meta.url), "utf8");
+  const picker = readFileSync(new URL("../app/components/EstablishmentMediaPicker.tsx", import.meta.url), "utf8");
+  assert.match(eventPicker, /decideEstablishmentMediaFlow/);
+  assert.match(placePicker, /decideEstablishmentMediaFlow/);
+  assert.match(eventPicker, /fallback|legacy/);
+  assert.match(picker, /aria-label="Página anterior"/);
+  assert.match(picker, /aria-label="Próxima página"/);
+  const crop = readFileSync(new URL("../app/components/ImageCropModal.tsx", import.meta.url), "utf8");
+  assert.match(crop, /z-\[80\]/);
+  assert.match(crop, /createPortal/);
+  assert.match(crop, /min\(500px,\s*50vh\)|max-h-\[50vh\]|h-\[min\(500px/);
+  assert.match(crop, /await onCropComplete/);
 });
 
 test("admin injeta token cookie-first e x-organization-id nas chamadas da API", async () => {

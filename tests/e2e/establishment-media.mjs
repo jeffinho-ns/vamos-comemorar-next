@@ -28,12 +28,19 @@ const bars = [
 ];
 
 function isApi(url) {
-  return (
-    url.includes('api.agilizaiapp.com.br') ||
-    url.includes('127.0.0.1:3016') ||
-    url.includes('localhost:3016') ||
-    url.includes('localhost:3001')
-  );
+  try {
+    const parsed = new URL(url);
+    if (parsed.pathname.startsWith('/_next/')) return false;
+    return (
+      parsed.pathname.startsWith('/api/') ||
+      url.includes('api.agilizaiapp.com.br') ||
+      url.includes('127.0.0.1:3016') ||
+      url.includes('localhost:3016') ||
+      url.includes('localhost:3001')
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function mockApi(page, { authenticated }) {
@@ -96,6 +103,17 @@ async function mockApi(page, { authenticated }) {
         }),
       });
     }
+    if (path.includes('/api/media/establishments') && !path.includes('/assets')) {
+      return route.fulfill({
+        status: authenticated ? 200 : 401,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          authenticated
+            ? { establishments: [{ id: 100, name: 'Casa Piloto E2E' }] }
+            : { error: 'Sessão expirada. Entre novamente.' },
+        ),
+      });
+    }
     if (path.includes('/api/media/')) {
       return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'flag off' }) });
     }
@@ -110,7 +128,7 @@ try {
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await mockApi(page, { authenticated: false });
-    await page.goto(`${base}/cardapio`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/cardapio`, { waitUntil: 'domcontentloaded' });
     await page.getByText('Sitio Ilha E2E').waitFor({ timeout: 15000 });
     const srcs = await page.$$eval('img', (imgs) => imgs.map((img) => img.getAttribute('src') || ''));
     assert.equal(
@@ -125,7 +143,7 @@ try {
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await mockApi(page, { authenticated: false });
-    await page.goto(`${base}/cardapio/sitio-ilha-e2e`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/cardapio/sitio-ilha-e2e`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1500);
     const body = await page.locator('body').innerText();
     assert.equal(/Erro ao carregar|não encontrado/i.test(body), false, body.slice(0, 300));
@@ -170,24 +188,53 @@ try {
       document.cookie = 'userEmail=admin-a@example.test; path=/';
       document.cookie = 'isSuperAdmin=1; path=/';
     });
-    await page.goto(`${base}/admin/galeria`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/admin/galeria`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: /Galeria de Imagens/i }).waitFor({ timeout: 15000 });
     const galleryText = await page.locator('body').innerText();
     assert.equal(/users\/|operational-details|flyers\//.test(galleryText), false);
-    const chooserPromise = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: /Upload \(Itens\)/i }).click();
-    const chooser = await chooserPromise;
-    await chooser.setFiles({
-      name: 'e2e.png',
-      mimeType: 'image/png',
-      buffer: PNG,
+    const legacyUpload = page.getByRole('button', { name: /Upload \(Itens\)/i });
+    const scopedSelect = page.getByLabel(/Estabelecimento/i);
+    if (await legacyUpload.count()) {
+      const chooserPromise = page.waitForEvent('filechooser');
+      await legacyUpload.click();
+      const chooser = await chooserPromise;
+      await chooser.setFiles({
+        name: 'e2e.png',
+        mimeType: 'image/png',
+        buffer: PNG,
+      });
+      const crop = page.locator('.z-\\[80\\]');
+      await crop.waitFor({ timeout: 10000 });
+      const zIndex = await crop.evaluate((el) => getComputedStyle(el).zIndex);
+      assert.equal(Number(zIndex) >= 80, true, `crop z-index inesperado: ${zIndex}`);
+      results.push('authenticated legacy gallery visible');
+      results.push('crop modal opens above gallery');
+    } else {
+      await scopedSelect.waitFor({ timeout: 10000 });
+      const scopedText = await page.locator('body').innerText();
+      assert.equal(/Casa Piloto E2E/.test(scopedText), true, scopedText.slice(0, 300));
+      assert.equal(/users\/|operational-details|flyers\//.test(scopedText), false);
+      results.push('authenticated scoped gallery lists canonical house');
+    }
+    await page.close();
+  }
+
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await mockApi(page, { authenticated: true });
+    await page.addInitScript(() => {
+      localStorage.setItem('authToken', 'e2e-fictitious-token');
+      localStorage.setItem('role', 'gerente');
+      localStorage.setItem('userEmail', 'gerente-a@example.test');
+      document.cookie = 'authToken=e2e-fictitious-token; path=/';
+      document.cookie = 'role=gerente; path=/';
+      document.cookie = 'userEmail=gerente-a@example.test; path=/';
     });
-    const crop = page.locator('.z-\\[80\\]');
-    await crop.waitFor({ timeout: 10000 });
-    const zIndex = await crop.evaluate((el) => getComputedStyle(el).zIndex);
-    assert.equal(Number(zIndex) >= 80, true, `crop z-index inesperado: ${zIndex}`);
-    results.push('authenticated legacy gallery visible');
-    results.push('crop modal opens above gallery');
+    await page.goto(`${base}/admin/galeria`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(2500);
+    const text = await page.locator('body').innerText();
+    assert.equal(/users\/profile|rh\//.test(text), false);
+    results.push('non-superadmin gallery route reachable or redirected without private prefixes');
     await page.close();
   }
 

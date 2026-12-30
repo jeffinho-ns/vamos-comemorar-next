@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import EstablishmentMediaPicker from './EstablishmentMediaPicker';
 import { useEntitlements } from '@/app/context/EntitlementsContext';
 import { useSaasAccess } from '@/app/hooks/useSaasAccess';
-import { resolveCanonicalEstablishmentId } from '@/app/utils/establishmentMedia';
+import { decideEstablishmentMediaFlow } from '@/app/utils/establishmentMedia';
 
 export default function PlaceMediaPicker({
   placeId,
@@ -35,14 +35,23 @@ function ResolvedPlacePicker({
       return;
     }
     const controller = new AbortController();
-    resolveCanonicalEstablishmentId({
+    decideEstablishmentMediaFlow({
       kind: 'place',
-      id: placeId,
+      legacyId: placeId,
       module: 'cardapio',
       organizationId: entitlements.organizationId,
       signal: controller.signal,
-    }).then((canonical) => {
-      if (!controller.signal.aborted) setId(canonical);
+    }).then((decision) => {
+      if (controller.signal.aborted) return;
+      if (decision.mode === 'legacy') {
+        setError('Esta casa permanece no envio legado. A galeria nova não está habilitada para este estabelecimento.');
+        return;
+      }
+      if (decision.mode === 'deny') {
+        setError(decision.message);
+        return;
+      }
+      setId(decision.establishmentId);
     }).catch((e) => {
       if (!controller.signal.aborted) {
         setError(e instanceof Error ? e.message : 'Mapeamento do estabelecimento não encontrado. A galeria não usa acervo global.');

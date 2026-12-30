@@ -29,9 +29,10 @@ import {
 import { useSaasAccess } from '../../hooks/useSaasAccess';
 import { useEntitlements } from '../../context/EntitlementsContext';
 import {
-  isEstablishmentMediaEnabled,
+  decideEstablishmentMediaFlow,
+  isEstablishmentMediaEnabledFor,
   persistStoragePath,
-  resolveCanonicalEstablishmentId,
+  shouldUseEstablishmentMediaCatalog,
   uploadEstablishmentAsset,
   mediaAuthHeaders,
   previewUrlFromStoragePath,
@@ -892,6 +893,7 @@ export default function CardapioAdminPage() {
   const [showImageGalleryModal, setShowImageGalleryModal] = useState(false);
   const [mediaHouse, setMediaHouse] = useState<{ barId: number; id: number } | null>(null);
   const [mediaHouseError, setMediaHouseError] = useState('');
+  const [mediaUseLegacy, setMediaUseLegacy] = useState(false);
   const [showTrashModal, setShowTrashModal] = useState(false);
   const [showImageEditorModal, setShowImageEditorModal] = useState(false);
   const [showCropModal, setShowCropModal] = useState(false);
@@ -2807,23 +2809,38 @@ export default function CardapioAdminPage() {
 
         const catalogFields = ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'];
         let imageValue: string;
-        if (isEstablishmentMediaEnabled() && catalogFields.includes(field)) {
+        if (shouldUseEstablishmentMediaCatalog() && catalogFields.includes(field)) {
           const barId = Number(field === 'imageUrl' ? itemForm.barId : editingBar?.id);
-          const establishmentId = await resolveCanonicalEstablishmentId({
+          const decision = await decideEstablishmentMediaFlow({
             kind: 'bar',
-            id: barId,
+            legacyId: barId,
             module: 'cardapio',
             organizationId: entitlements.organizationId,
           });
-          const asset = await uploadEstablishmentAsset({
-            establishmentId,
-            module: 'cardapio',
-            blob: file,
-            filename: file.name,
-            organizationId: entitlements.organizationId,
-          });
-          imageValue = persistStoragePath(asset.storage_path);
-          console.log('✅ Upload concluído (catálogo da casa):', { imageValue, field, establishmentId });
+          if (decision.mode === 'deny') {
+            throw new Error(decision.message);
+          }
+          if (decision.mode === 'scoped') {
+            const asset = await uploadEstablishmentAsset({
+              establishmentId: decision.establishmentId,
+              module: 'cardapio',
+              blob: file,
+              filename: file.name,
+              organizationId: entitlements.organizationId,
+            });
+            imageValue = persistStoragePath(asset.storage_path);
+            console.log('✅ Upload concluído (catálogo da casa):', { imageValue, field, establishmentId: decision.establishmentId });
+          } else {
+            const uploaded = await uploadSharedImageViaApi({
+              file,
+              filename: file.name,
+              folder,
+              organizationId: entitlements.organizationId,
+              apiOrigin: API_BASE_URL.replace(/\/api\/cardapio\/?$/i, ''),
+              type: field === 'imageUrl' ? 'item' : 'bar',
+            });
+            imageValue = uploaded.persistValue;
+          }
         } else {
           const uploaded = await uploadSharedImageViaApi({
             file,
@@ -2967,7 +2984,7 @@ export default function CardapioAdminPage() {
           } else if (!isGalleryUpload && field === 'imageUrl') {
             alert('Imagem carregada com sucesso!');
           }
-          if (!(isEstablishmentMediaEnabled() && catalogFields.includes(field))) {
+          if (!(shouldUseEstablishmentMediaCatalog() && catalogFields.includes(field) && !mediaUseLegacy)) {
             await fetchGalleryImages();
           }
       } catch (error) {
@@ -2986,7 +3003,7 @@ export default function CardapioAdminPage() {
         throw error; // Re-throw para que o handleCropComplete possa tratar
       }
     },
-    [imageGalleryField, editingBar, persistBarMediaPatch, barForm, itemForm.barId, entitlements.organizationId, fetchGalleryImages],
+    [imageGalleryField, editingBar, persistBarMediaPatch, barForm, itemForm.barId, entitlements.organizationId, fetchGalleryImages, mediaUseLegacy],
   );
 
   // Handler quando o crop for completado
@@ -3072,36 +3089,47 @@ export default function CardapioAdminPage() {
     }));
   };
 
-  const scopedItemGallery = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(imageGalleryField);
+  const scopedItemGallery = shouldUseEstablishmentMediaCatalog() && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(imageGalleryField);
   const mediaBarId = Number(imageGalleryField === 'imageUrl' ? itemForm.barId : editingBar?.id);
   useEffect(() => {
     setMediaHouse(null);
     setMediaHouseError('');
+    setMediaUseLegacy(false);
     if (!showImageGalleryModal || !scopedItemGallery) return;
     if (!Number.isSafeInteger(mediaBarId) || mediaBarId <= 0) {
       setMediaHouseError('Selecione o estabelecimento do item ou salve o novo estabelecimento antes de abrir a galeria.');
       return;
     }
     const controller = new AbortController();
-    resolveCanonicalEstablishmentId({
+    decideEstablishmentMediaFlow({
       kind: 'bar',
-      id: mediaBarId,
+      legacyId: mediaBarId,
       module: 'cardapio',
       organizationId: entitlements.organizationId,
       signal: controller.signal,
-    }).then((id) => {
-      if (!controller.signal.aborted) setMediaHouse({ barId: mediaBarId, id });
+    }).then((decision) => {
+      if (controller.signal.aborted) return;
+      if (decision.mode === 'legacy') {
+        setMediaUseLegacy(true);
+        void fetchGalleryImages();
+        return;
+      }
+      if (decision.mode === 'deny') {
+        setMediaHouseError(decision.message);
+        return;
+      }
+      setMediaHouse({ barId: mediaBarId, id: decision.establishmentId });
     }).catch(error => {
       if (!controller.signal.aborted) setMediaHouseError(error instanceof Error ? error.message : 'Erro ao abrir galeria.');
     });
     return () => controller.abort();
-  }, [showImageGalleryModal, scopedItemGallery, mediaBarId, entitlements.organizationId]);
+  }, [showImageGalleryModal, scopedItemGallery, mediaBarId, entitlements.organizationId, fetchGalleryImages]);
 
   // Função para abrir galeria de imagens
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    if (!(process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(field))) fetchGalleryImages();
+    if (!(shouldUseEstablishmentMediaCatalog() && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(field))) fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   // Função para selecionar imagem da galeria
@@ -6393,9 +6421,9 @@ export default function CardapioAdminPage() {
           }}
           title="Galeria de Imagens"
         >
-          {scopedItemGallery ? (
+          {scopedItemGallery && !mediaUseLegacy ? (
             mediaHouseError ? <p role="alert" className="text-red-700">{mediaHouseError}</p> :
-            mediaHouse?.barId === mediaBarId ? <EstablishmentMediaPicker establishmentId={mediaHouse.id} canUpload={canEditCardapio} selectUploaded
+            mediaHouse?.barId === mediaBarId && isEstablishmentMediaEnabledFor(mediaHouse.id) ? <EstablishmentMediaPicker establishmentId={mediaHouse.id} canUpload={canEditCardapio} selectUploaded
               onSelect={(asset, url) => handleSelectGalleryImage(persistStoragePath(asset.storage_path), url)} /> :
             <p role="status">Validando estabelecimento...</p>
           ) : (

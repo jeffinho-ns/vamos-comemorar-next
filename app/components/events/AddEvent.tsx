@@ -8,7 +8,7 @@ import { MdSearch, MdUpload, MdDelete } from "react-icons/md";
 import { useAppContext } from "@/app/context/AppContext";
 import { useEntitlements } from "@/app/context/EntitlementsContext";
 import { filterEstablishmentsByUserScope } from "@/app/utils/establishmentAccessRules";
-import { isEstablishmentMediaEnabled, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from "@/app/utils/establishmentMedia";
+import { decideEstablishmentMediaFlow, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from "@/app/utils/establishmentMedia";
 import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 import { readAuthToken } from "@/app/utils/readAuthToken";
 
@@ -253,7 +253,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
+    fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   // Função para selecionar imagem da galeria
@@ -361,16 +361,24 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
 
   const uploadImage = async (file: File): Promise<{ url: string; previewUrl?: string } | null> => {
     try {
-      if (isEstablishmentMediaEnabled()) {
-        if (!idPlace) throw new Error('Selecione o estabelecimento antes de enviar a imagem.');
-        const uploaded = await uploadEventImageToCatalog({
-          file,
-          filename: file.name,
-          placeId: Number(idPlace),
-          source: 'place',
+      if (idPlace) {
+        const decision = await decideEstablishmentMediaFlow({
+          kind: 'place',
+          legacyId: Number(idPlace),
+          module: 'eventos',
           organizationId: entitlements.organizationId,
         });
-        return { url: uploaded.storagePath, previewUrl: uploaded.previewUrl };
+        if (decision.mode === 'deny') throw new Error(decision.message);
+        if (decision.mode === 'scoped') {
+          const uploaded = await uploadEventImageToCatalog({
+            file,
+            filename: file.name,
+            placeId: Number(idPlace),
+            source: 'place',
+            organizationId: entitlements.organizationId,
+          });
+          return { url: uploaded.storagePath, previewUrl: uploaded.previewUrl };
+        }
       }
       const uploaded = await uploadSharedImageViaApi({
         file,
@@ -773,12 +781,8 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
         overlayClassName="fixed inset-0 bg-black bg-opacity-50"
       >
         <div className="bg-white rounded-lg shadow-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-          {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
-            <div className="p-6 overflow-y-auto">
-              <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
-              <EventMediaPicker placeId={Number(idPlace)} onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)} />
-            </div>
-          ) : (<>
+          <EventMediaPicker placeId={Number(idPlace)} onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)}>
+          <>
           <div className="p-6 border-b">
             <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -905,7 +909,8 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
               </div>
             )}
           </div>
-          </>)}
+          </>
+          </EventMediaPicker>
         </div>
       </Modal>
     </Modal>

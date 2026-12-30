@@ -10,6 +10,87 @@ export function isEstablishmentMediaEnabled(
   return envValue === "true";
 }
 
+export type EstablishmentMediaAllowlistParse =
+  | { status: "empty" }
+  | { status: "invalid" }
+  | { status: "ok"; ids: number[] };
+
+export type EstablishmentMediaFlow = "legacy" | "scoped" | "deny";
+
+const MEDIA_ID_MAX = 2147483647;
+
+export function parseEstablishmentMediaAllowlist(
+  raw: string | undefined = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ESTABLISHMENT_IDS,
+): EstablishmentMediaAllowlistParse {
+  const text = String(raw ?? "").trim();
+  if (!text) return { status: "empty" };
+  const ids: number[] = [];
+  for (const part of text.split(",")) {
+    const token = part.trim();
+    if (!token || !/^[1-9][0-9]*$/.test(token)) return { status: "invalid" };
+    const id = Number(token);
+    if (!Number.isSafeInteger(id) || id <= 0 || id > MEDIA_ID_MAX) return { status: "invalid" };
+    if (!ids.includes(id)) ids.push(id);
+  }
+  if (!ids.length) return { status: "invalid" };
+  return { status: "ok", ids };
+}
+
+export function shouldUseEstablishmentMediaCatalog(
+  envValue: string | undefined = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED,
+  allowlistRaw: string | undefined = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ESTABLISHMENT_IDS,
+): boolean {
+  if (!isEstablishmentMediaEnabled(envValue)) return false;
+  return parseEstablishmentMediaAllowlist(allowlistRaw).status === "ok";
+}
+
+export function isEstablishmentMediaEnabledFor(
+  establishmentId: number | string | null | undefined,
+  envValue: string | undefined = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED,
+  allowlistRaw: string | undefined = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ESTABLISHMENT_IDS,
+): boolean {
+  if (!shouldUseEstablishmentMediaCatalog(envValue, allowlistRaw)) return false;
+  const allowlist = parseEstablishmentMediaAllowlist(allowlistRaw);
+  if (allowlist.status !== "ok") return false;
+  const id = Number(establishmentId);
+  return Number.isSafeInteger(id) && allowlist.ids.includes(id);
+}
+
+function isMediaDenyStatus(status: number): boolean {
+  return status === 401 || status === 403 || status === 409;
+}
+
+/**
+ * A allowlist do front é só UX. Casa no fluxo novo exige flag, ID listado e
+ * confirmação da API. Recusa autenticada não reabre o acervo global.
+ */
+export function classifyEstablishmentMediaFlow(input: {
+  catalogEnabled: boolean;
+  allowlistIds: number[];
+  listStatus: number;
+  listedIds: number[];
+  mappingStatus: number | null;
+  canonicalId: number | null;
+  assetsStatus: number | null;
+}): EstablishmentMediaFlow {
+  if (!input.catalogEnabled) return "legacy";
+  if (input.listStatus === 404) return "legacy";
+  if (isMediaDenyStatus(input.listStatus) || input.listStatus !== 200) return "deny";
+
+  if (input.mappingStatus != null) {
+    if (input.mappingStatus === 404) return "legacy";
+    if (isMediaDenyStatus(input.mappingStatus) || input.mappingStatus !== 200) return "deny";
+  }
+
+  const id = Number(input.canonicalId);
+  if (!Number.isSafeInteger(id) || id <= 0) return "legacy";
+  if (!input.allowlistIds.includes(id) || !input.listedIds.includes(id)) return "legacy";
+
+  if (input.assetsStatus == null) return "scoped";
+  if (input.assetsStatus === 200) return "scoped";
+  return "deny";
+}
+
 export function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(String(value || "").trim());
 }

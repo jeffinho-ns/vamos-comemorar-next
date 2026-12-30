@@ -8,7 +8,7 @@ import EventMediaPicker from '@/app/components/EventMediaPicker';
 import { ExecutiveEvent, ExecutiveEventForm } from '@/app/types/executiveEvents';
 import { Establishment } from '@/app/hooks/useEstablishments';
 import { useEntitlements } from '@/app/context/EntitlementsContext';
-import { isEstablishmentMediaEnabled, persistStoragePath, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from '@/app/utils/establishmentMedia';
+import { decideEstablishmentMediaFlow, persistStoragePath, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from '@/app/utils/establishmentMedia';
 import { resolvePublicImageUrl } from '@/app/utils/publicImageUrl';
 import { readAuthToken } from '@/app/utils/readAuthToken';
 
@@ -271,9 +271,20 @@ export default function ExecutiveEventModal({
 
       try {
         let url: string;
-        if (isEstablishmentMediaEnabled()) {
-          const matches = establishments.filter(e => String(e.id) === String(formData.establishment_id));
-          const source = matches.length === 1 ? matches[0].catalogSource : undefined;
+        const matches = establishments.filter(e => String(e.id) === String(formData.establishment_id));
+        const source = matches.length === 1 ? matches[0].catalogSource : undefined;
+        const decision = source === 'place' || source === 'bar'
+          ? await decideEstablishmentMediaFlow({
+              kind: source,
+              legacyId: Number(formData.establishment_id),
+              module: 'eventos',
+              organizationId: entitlements.organizationId,
+            })
+          : { mode: 'legacy' as const };
+        if (decision.mode === 'deny') {
+          throw new Error(decision.message);
+        }
+        if (decision.mode === 'scoped') {
           if (source !== 'place' && source !== 'bar') {
             throw new Error('Não foi possível identificar a origem do estabelecimento. Selecione uma casa com cadastro válido.');
           }
@@ -480,7 +491,7 @@ export default function ExecutiveEventModal({
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
+    fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   const pickPersistValue = useCallback((filename: string, fullUrl?: string | null) => {
@@ -1002,18 +1013,10 @@ export default function ExecutiveEventModal({
                 </div>
               </div>
               
-              {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
-                <div className="p-6 bg-white text-gray-900">
-                  {(() => {
-                    const matches = establishments.filter(e => String(e.id) === String(formData.establishment_id));
-                    const source = matches.length === 1 ? matches[0].catalogSource : undefined;
-                    return source === 'place' || source === 'bar' ? (
-                      <EventMediaPicker placeId={Number(formData.establishment_id)} source={source}
-                        onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)} />
-                    ) : <p role="alert">Não foi possível identificar a origem do estabelecimento. Selecione uma casa com cadastro válido.</p>;
-                  })()}
-                </div>
-              ) : (
+              {(() => {
+                const matches = establishments.filter(e => String(e.id) === String(formData.establishment_id));
+                const source = matches.length === 1 ? matches[0].catalogSource : undefined;
+                const legacyGallery = (
               <div className="p-6">
                 <div className="mb-4 flex items-center gap-2">
                   <input
@@ -1102,7 +1105,20 @@ export default function ExecutiveEventModal({
                   </div>
                 )}
               </div>
-              )}
+                );
+                if (source === 'place' || source === 'bar') {
+                  return (
+                    <EventMediaPicker
+                      placeId={Number(formData.establishment_id)}
+                      source={source}
+                      onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)}
+                    >
+                      {legacyGallery}
+                    </EventMediaPicker>
+                  );
+                }
+                return legacyGallery;
+              })()}
             </motion.div>
           </motion.div>
         )}

@@ -7,10 +7,10 @@ import { readAuthToken } from "@/app/utils/readAuthToken";
 import PlaceMediaPicker from "@/app/components/PlaceMediaPicker";
 import { useEntitlements } from "@/app/context/EntitlementsContext";
 import {
-  isEstablishmentMediaEnabled,
+  decideEstablishmentMediaFlow,
   persistStoragePath,
   previewUrlFromStoragePath,
-  resolveCanonicalEstablishmentId,
+  shouldUseEstablishmentMediaCatalog,
   uploadEstablishmentAsset,
   uploadSharedImageViaApi,
   mediaAuthHeaders,
@@ -91,7 +91,7 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
   const [previewPhotos, setPreviewPhotos] = useState<string[]>(Array(10).fill(""));
   const [logoUrl, setLogoUrl] = useState<string | null>(currentPlace?.logo || "");
   const { entitlements } = useEntitlements();
-  const mediaEnabled = isEstablishmentMediaEnabled();
+  const mediaEnabled = shouldUseEstablishmentMediaCatalog();
   const placeId = Number(currentPlace?.id);
   const [mediaField, setMediaField] = useState<"logo" | number | null>(null);
   const [catalogLogoPath, setCatalogLogoPath] = useState<string | null>(null);
@@ -242,12 +242,14 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
         if (!Number.isSafeInteger(placeId) || placeId <= 0) {
           throw new Error("Mapeamento do estabelecimento não encontrado. A galeria não usa acervo global.");
         }
-        catalogEstablishmentId = await resolveCanonicalEstablishmentId({
+        const decision = await decideEstablishmentMediaFlow({
           kind: "place",
-          id: placeId,
+          legacyId: placeId,
           module: "cardapio",
           organizationId: entitlements.organizationId,
         });
+        if (decision.mode === "deny") throw new Error(decision.message);
+        if (decision.mode === "scoped") catalogEstablishmentId = decision.establishmentId;
       }
 
       let imageUrl = persistStoragePath(catalogLogoPath || logo) || catalogLogoPath || logo;
