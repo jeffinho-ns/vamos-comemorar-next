@@ -889,9 +889,9 @@ export default function ImageCropModal({
           className="relative bg-gray-900"
           style={{
             width: "100%",
-            height: "500px",
-            minHeight: "500px",
-            maxHeight: "500px",
+            height: "min(500px, 50vh)",
+            minHeight: "240px",
+            maxHeight: "50vh",
             overflow: "hidden",
             flexShrink: 0,
             position: "relative",

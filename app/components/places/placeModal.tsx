@@ -7,10 +7,10 @@ import { Place } from "../../admin/commodities/types";
 import PlaceMediaPicker from "@/app/components/PlaceMediaPicker";
 import { useEntitlements } from "@/app/context/EntitlementsContext";
 import {
-  isEstablishmentMediaEnabled,
+  decideEstablishmentMediaFlow,
   persistStoragePath,
   previewUrlFromStoragePath,
-  resolveCanonicalEstablishmentId,
+  shouldUseEstablishmentMediaCatalog,
   uploadEstablishmentAsset,
   uploadSharedImageViaApi,
   mediaAuthHeaders,
@@ -60,7 +60,7 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
   const [mediaField, setMediaField] = useState<"logo" | number | null>(null);
   const [submitError, setSubmitError] = useState("");
   const { entitlements } = useEntitlements();
-  const mediaEnabled = isEstablishmentMediaEnabled();
+  const mediaEnabled = shouldUseEstablishmentMediaCatalog();
   const placeId = Number(place?.id);
   const previewPlaceImage = (value: string | null | undefined): string => {
     const trimmed = String(value || "").trim();
@@ -102,12 +102,14 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
       const hasNewMedia = Boolean(logo) || photos.some(Boolean) || Boolean(catalogLogoPath) || catalogPhotoPaths.some(Boolean);
       let catalogEstablishmentId: number | null = null;
       if (mediaEnabled && hasNewMedia && Number.isSafeInteger(placeId) && placeId > 0) {
-        catalogEstablishmentId = await resolveCanonicalEstablishmentId({
+        const decision = await decideEstablishmentMediaFlow({
           kind: "place",
-          id: placeId,
+          legacyId: placeId,
           module: "cardapio",
           organizationId: entitlements.organizationId,
         });
+        if (decision.mode === "deny") throw new Error(decision.message);
+        if (decision.mode === "scoped") catalogEstablishmentId = decision.establishmentId;
       }
 
       const uploadedLogoUrl = logo

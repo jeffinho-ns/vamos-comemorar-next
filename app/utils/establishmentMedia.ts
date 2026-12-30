@@ -11,20 +11,30 @@ import { isPrivateMediaPath } from "@/app/utils/legacyGallery";
 import {
   ESTABLISHMENT_MEDIA_MAX_BYTES,
   assertCroppedBlobWithinLimit,
+  classifyEstablishmentMediaFlow,
   isEstablishmentMediaEnabled,
+  isEstablishmentMediaEnabledFor,
+  parseEstablishmentMediaAllowlist,
   persistStoragePath,
   previewUrlFromStoragePath as previewUrlFromStoragePathCore,
   mediaErrorMessage,
+  shouldUseEstablishmentMediaCatalog,
   withOrganizationHeader,
+  type EstablishmentMediaFlow,
 } from "@/app/utils/establishmentMediaCore";
 
 export {
   ESTABLISHMENT_MEDIA_MAX_BYTES,
   assertCroppedBlobWithinLimit,
+  classifyEstablishmentMediaFlow,
   isEstablishmentMediaEnabled,
+  isEstablishmentMediaEnabledFor,
+  parseEstablishmentMediaAllowlist,
   persistStoragePath,
   mediaErrorMessage,
+  shouldUseEstablishmentMediaCatalog,
 };
+export type { EstablishmentMediaFlow };
 
 export type MediaModule = "cardapio" | "eventos";
 
@@ -108,6 +118,148 @@ export async function resolveCanonicalEstablishmentId(options: {
     throw new Error("Mapeamento do estabelecimento não encontrado. A galeria não usa acervo global.");
   }
   return canonical;
+}
+
+export type MediaEstablishmentOption = { id: number; name: string };
+
+export async function listAuthorizedMediaEstablishments(options: {
+  module: MediaModule;
+  organizationId?: number | null;
+  signal?: AbortSignal;
+}): Promise<{ status: number; establishments: MediaEstablishmentOption[]; message: string }> {
+  const response = await fetch(
+    `${mediaApiBase()}/api/media/establishments?module=${encodeURIComponent(options.module)}`,
+    {
+      headers: requireMediaAuthHeaders(options.organizationId),
+      cache: "no-store",
+      signal: options.signal,
+    },
+  );
+  if (!response.ok) {
+    return {
+      status: response.status,
+      establishments: [],
+      message: await readMediaError(response),
+    };
+  }
+  const data = await response.json() as { establishments?: MediaEstablishmentOption[] };
+  const establishments = (Array.isArray(data.establishments) ? data.establishments : [])
+    .map((house) => ({ id: Number(house.id), name: String(house.name || "") }))
+    .filter((house) => Number.isSafeInteger(house.id) && house.id > 0 && isEstablishmentMediaEnabledFor(house.id));
+  return { status: 200, establishments, message: "" };
+}
+
+async function readMediaStatus(
+  path: string,
+  organizationId: number | null | undefined,
+  signal?: AbortSignal,
+): Promise<{ status: number; message: string; json: unknown }> {
+  const response = await fetch(`${mediaApiBase()}${path}`, {
+    headers: requireMediaAuthHeaders(organizationId),
+    cache: "no-store",
+    signal,
+  });
+  const json = await response.json().catch(() => null);
+  return {
+    status: response.status,
+    message: response.ok ? "" : mediaErrorMessage(response.status, json as { error?: string; message?: string } | null),
+    json,
+  };
+}
+
+export type EstablishmentMediaDecision =
+  | { mode: "legacy" }
+  | { mode: "scoped"; establishmentId: number }
+  | { mode: "deny"; message: string };
+
+/**
+ * Decide legado vs catálogo novo. A variável pública não basta: a API confirma.
+ * Casa fora da allowlist permanece no legado. Recusa 401/403/409 não abre acervo global.
+ */
+export async function decideEstablishmentMediaFlow(options: {
+  module: MediaModule;
+  organizationId?: number | null;
+  signal?: AbortSignal;
+  establishmentId?: number | null;
+  kind?: "bar" | "place";
+  legacyId?: number | null;
+}): Promise<EstablishmentMediaDecision> {
+  const allowlist = parseEstablishmentMediaAllowlist();
+  const catalogEnabled = shouldUseEstablishmentMediaCatalog();
+  if (!catalogEnabled || allowlist.status !== "ok") return { mode: "legacy" };
+
+  let listed: { status: number; establishments: MediaEstablishmentOption[]; message: string };
+  try {
+    listed = await listAuthorizedMediaEstablishments({
+      module: options.module,
+      organizationId: options.organizationId,
+      signal: options.signal,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    return {
+      mode: "deny",
+      message: error instanceof Error ? error.message : "Sessão expirada. Entre novamente.",
+    };
+  }
+  const listedIds = listed.establishments.map((house) => house.id);
+
+  let mappingStatus: number | null = null;
+  let canonicalId = options.establishmentId != null ? Number(options.establishmentId) : null;
+  if (options.kind && options.legacyId != null) {
+    const legacyId = Number(options.legacyId);
+    if (!Number.isSafeInteger(legacyId) || legacyId <= 0) {
+      return { mode: "deny", message: "Selecione um estabelecimento válido." };
+    }
+    const path =
+      options.kind === "bar"
+        ? `/api/media/cardapio-bars/${legacyId}/establishment`
+        : `/api/media/event-places/${legacyId}/establishment`;
+    const mapped = await readMediaStatus(
+      `${path}?module=${encodeURIComponent(options.module)}`,
+      options.organizationId,
+      options.signal,
+    );
+    mappingStatus = mapped.status;
+    const mappedId = Number((mapped.json as { establishmentId?: number } | null)?.establishmentId);
+    canonicalId = mapped.status === 200 && Number.isSafeInteger(mappedId) && mappedId > 0 ? mappedId : null;
+    if (mapped.status !== 200 && mapped.status !== 404 && mapped.status !== 401 && mapped.status !== 403 && mapped.status !== 409) {
+      return { mode: "deny", message: mapped.message };
+    }
+  }
+
+  let assetsStatus: number | null = null;
+  let assetsMessage = "";
+  if (
+    canonicalId &&
+    isEstablishmentMediaEnabledFor(canonicalId) &&
+    listedIds.includes(canonicalId) &&
+    (mappingStatus == null || mappingStatus === 200)
+  ) {
+    const assets = await readMediaStatus(
+      `/api/media/establishments/${canonicalId}/assets?module=${encodeURIComponent(options.module)}&page=1&limit=1`,
+      options.organizationId,
+      options.signal,
+    );
+    assetsStatus = assets.status;
+    assetsMessage = assets.message;
+  }
+
+  const mode = classifyEstablishmentMediaFlow({
+    catalogEnabled,
+    allowlistIds: allowlist.ids,
+    listStatus: listed.status,
+    listedIds,
+    mappingStatus,
+    canonicalId,
+    assetsStatus,
+  });
+  if (mode === "legacy") return { mode: "legacy" };
+  if (mode === "scoped" && canonicalId) return { mode: "scoped", establishmentId: canonicalId };
+  return {
+    mode: "deny",
+    message: assetsMessage || listed.message || "A galeria não usa acervo global.",
+  };
 }
 
 export async function uploadEstablishmentAsset(options: {

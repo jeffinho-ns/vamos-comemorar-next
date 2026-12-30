@@ -100,7 +100,7 @@ export function useSaasAccess() {
     canViewActionLogs: resolvePermission("relatorios:read", legacy.canViewActionLogs),
     canDeleteUsers:
       isOrgAccountAdmin || resolvePermission("reservas:delete", legacy.canDeleteUsers),
-    canEditCardapio: resolvePermission("cardapio:update", legacy.canAccessCardapio),
+    canEditCardapio: resolvePermission("cardapio:update", legacy.canEditCardapio),
     canManageReservas: resolvePermission("reservas:update", legacy.canAccessAdmin),
     canReadReservas: resolvePermission("reservas:read", legacy.canAccessAdmin),
     canManageCheckins: resolvePermission("checkin:update", legacy.canAccessAdmin),

@@ -7,7 +7,7 @@ import EventMediaPicker from "@/app/components/EventMediaPicker";
 import Modal from "../ui/Modal";
 import { MdSearch, MdUpload, MdDelete } from "react-icons/md";
 import { useEntitlements } from "@/app/context/EntitlementsContext";
-import { isEstablishmentMediaEnabled, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from "@/app/utils/establishmentMedia";
+import { decideEstablishmentMediaFlow, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from "@/app/utils/establishmentMedia";
 import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 import { readAuthToken } from "@/app/utils/readAuthToken";
 
@@ -217,7 +217,7 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
+    fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   const pickPersistValue = useCallback((filename: string, fullUrl?: string | null) => {
@@ -280,8 +280,15 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
 
   const uploadImage = async (file: File): Promise<{ url: string; previewUrl?: string } | null> => {
     try {
-      if (isEstablishmentMediaEnabled()) {
-        const placeId = Number(event?.id_place);
+      const placeId = Number(event?.id_place);
+      const decision = await decideEstablishmentMediaFlow({
+        kind: 'place',
+        legacyId: placeId,
+        module: 'eventos',
+        organizationId: entitlements.organizationId,
+      });
+      if (decision.mode === 'deny') throw new Error(decision.message);
+      if (decision.mode === 'scoped') {
         if (!Number.isSafeInteger(placeId) || placeId <= 0) {
           throw new Error('Estabelecimento do evento inválido para o acervo.');
         }
@@ -577,12 +584,8 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
         overlayClassName="fixed inset-0 bg-black bg-opacity-50"
       >
         <div className="bg-white rounded-lg shadow-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-          {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
-            <div className="p-6 overflow-y-auto">
-              <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
-              <EventMediaPicker placeId={Number(event.id_place)} onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)} />
-            </div>
-          ) : (<>
+          <EventMediaPicker placeId={Number(event.id_place)} onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)}>
+          <>
           <div className="p-6 border-b">
             <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -691,7 +694,8 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
               </div>
             )}
           </div>
-          </>)}
+          </>
+          </EventMediaPicker>
         </div>
       </Modal>
     </Modal>

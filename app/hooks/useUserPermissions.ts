@@ -84,6 +84,8 @@ export interface UserPermissions {
   /** Treinamento da IA por estabelecimento (regras da casa). */
   canAccessIaTraining: boolean;
   canAccessCardapio: boolean;
+  /** Escrita no cardápio/galeria. Leitura sozinha não habilita upload. */
+  canEditCardapio: boolean;
   /** Ver relatório de logs de ações (escopo por estabelecimento se não for super admin) */
   canViewActionLogs: boolean;
   /** Permissões por estabelecimento (fonte: banco de dados) */
@@ -163,6 +165,12 @@ export function useUserPermissions() {
     ['admin', 'gerente', 'administrador', 'recepção', 'recepcao'].includes(safeRole) ||
     activeEstablishmentPermissions.some((p) => p.can_configure_ia);
   const canAccessCardapio = isSuperAdmin || isAdmin || hasCardapioAccess;
+  const canEditCardapio =
+    isSuperAdmin ||
+    isAdmin ||
+    myPermissions.some(
+      (p) => p.is_active !== false && (p.can_create_cardapio === true || p.can_edit_cardapio === true),
+    );
   /** Logs: super admin ou utilizador com pelo menos um estabelecimento ativo. */
   const canViewActionLogs =
     isSuperAdmin || activeEstablishmentPermissions.length > 0;
@@ -212,6 +220,7 @@ export function useUserPermissions() {
       highlineEstablishmentId: HIGHLINE_ESTABLISHMENT_ID,
       canAccessIaTraining,
       canAccessCardapio,
+      canEditCardapio,
       canViewActionLogs,
       myEstablishmentPermissions: myPermissions as MyEstablishmentPermission[],
       canDeleteUsers,
@@ -230,6 +239,7 @@ export function useUserPermissions() {
     isWhatsappHighlineScopedUser,
     canAccessIaTraining,
     canAccessCardapio,
+    canEditCardapio,
     canViewActionLogs,
     myPermissions,
     canDeleteUsers,

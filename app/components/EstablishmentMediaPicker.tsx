@@ -159,9 +159,9 @@ function ScopedPicker({
       </button>)}
     </div>
     <div className="flex justify-between">
-      <button type="button" disabled={page === 1 || loading} onClick={() => setPage(p => p - 1)}>Anterior</button>
+      <button type="button" aria-label="Página anterior" disabled={page === 1 || loading} onClick={() => setPage(p => p - 1)}>Anterior</button>
       <span>Página {page}</span>
-      <button type="button" disabled={!hasMore || loading} onClick={() => setPage(p => p + 1)}>Próxima</button>
+      <button type="button" aria-label="Próxima página" disabled={!hasMore || loading} onClick={() => setPage(p => p + 1)}>Próxima</button>
     </div>
     {crop && <ImageCropModal isOpen imageSrc={crop.url} defaultFullImage
       onClose={() => { if (!uploading) setCrop(null); }}
