@@ -18,6 +18,10 @@ import {
   withGalleryNavLink,
 } from "../app/utils/establishmentMediaNav.ts";
 import {
+  ESTABLISHMENT_PERMISSION_GROUPS,
+  permissionFlagsFromRow,
+} from "../app/config/establishmentPermissionCatalog.ts";
+import {
   setActiveOrganizationId,
   readActiveOrganizationId,
 } from "../app/utils/activeOrganization.ts";
@@ -334,6 +338,17 @@ test("timeout de entitlements não promove o tenant a allowAll", () => {
   );
 });
 
+test("super admin vê a opção Acessar galeria no grupo Cardápio", () => {
+  const cardapio = ESTABLISHMENT_PERMISSION_GROUPS.find((group) => group.id === "cardapio");
+  assert.ok(cardapio);
+  assert.equal(
+    cardapio.fields.some((field) => field.key === "can_access_gallery" && field.label === "Acessar galeria"),
+    true,
+  );
+  assert.equal(permissionFlagsFromRow({ can_view_cardapio: true }).can_access_gallery, true);
+  assert.equal(permissionFlagsFromRow({ can_access_gallery: false }).can_access_gallery, false);
+});
+
 test("menu da galeria segue o conjunto de quem acessa o cardápio", () => {
   assert.equal(canSeeGalleryNav({ canAccessCardapio: true, isSuperAdmin: false }), true);
   assert.equal(canSeeGalleryNav({ canAccessCardapio: false, isSuperAdmin: true }), true);
@@ -346,6 +361,14 @@ test("menu da galeria segue o conjunto de quem acessa o cardápio", () => {
     true,
   );
   assert.equal(canSeeGalleryNav({ canAccessCardapio: false, isSuperAdmin: false }), false);
+  assert.equal(
+    canSeeGalleryNav({
+      canAccessCardapio: true,
+      canAccessGallery: false,
+      isSuperAdmin: false,
+    }),
+    false,
+  );
 
   const links = withGalleryNavLink(
     [{ href: "/admin/cardapio" }, { href: "/admin/guia" }],

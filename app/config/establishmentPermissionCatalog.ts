@@ -10,6 +10,7 @@ export type EstablishmentPermissionKey =
   | "can_create_cardapio"
   | "can_edit_cardapio"
   | "can_delete_cardapio"
+  | "can_access_gallery"
   | "can_view_os"
   | "can_download_os"
   | "can_create_os"
@@ -75,6 +76,11 @@ export const ESTABLISHMENT_PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "can_create_cardapio", label: "Criar itens/categorias" },
       { key: "can_edit_cardapio", label: "Editar cardápio" },
       { key: "can_delete_cardapio", label: "Excluir itens do cardápio" },
+      {
+        key: "can_access_gallery",
+        label: "Acessar galeria",
+        hint: "Libera a galeria de imagens desta casa",
+      },
     ],
   },
   {
@@ -168,6 +174,7 @@ export function cardapioOnlyPermissions(): EstablishmentPermissionFlags {
     can_view_cardapio: true,
     can_create_cardapio: true,
     can_edit_cardapio: true,
+    can_access_gallery: true,
   };
 }
 
@@ -205,6 +212,14 @@ export function additiveCardapioFlags(): Partial<EstablishmentPermissionFlags> {
     can_view_cardapio: true,
     can_create_cardapio: true,
     can_edit_cardapio: true,
+    can_access_gallery: true,
+  };
+}
+
+export function additiveGalleryFlags(): Partial<EstablishmentPermissionFlags> {
+  return {
+    can_view_cardapio: true,
+    can_access_gallery: true,
   };
 }
 
@@ -234,7 +249,8 @@ export function permissionFlagsFromRow(
     } else if (
       key === "can_create_edit_reservations" ||
       key === "can_create_cardapio" ||
-      key === "can_edit_cardapio"
+      key === "can_edit_cardapio" ||
+      key === "can_access_gallery"
     ) {
       base[key] = row[key] !== false;
     }

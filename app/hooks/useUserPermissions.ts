@@ -38,6 +38,7 @@ export interface MyEstablishmentPermission {
   can_create_cardapio?: boolean;
   can_edit_cardapio?: boolean;
   can_delete_cardapio?: boolean;
+  can_access_gallery?: boolean;
   can_access_justino360?: boolean;
   can_manage_justino360?: boolean;
   can_validate_justino360?: boolean;
@@ -84,6 +85,8 @@ export interface UserPermissions {
   /** Treinamento da IA por estabelecimento (regras da casa). */
   canAccessIaTraining: boolean;
   canAccessCardapio: boolean;
+  /** Galeria da casa. NULL/undefined permanece liberado para não quebrar o legado. */
+  canAccessGallery: boolean;
   /** Escrita no cardápio/galeria. Leitura sozinha não habilita upload. */
   canEditCardapio: boolean;
   /** Ver relatório de logs de ações (escopo por estabelecimento se não for super admin) */
@@ -165,6 +168,12 @@ export function useUserPermissions() {
     ['admin', 'gerente', 'administrador', 'recepção', 'recepcao'].includes(safeRole) ||
     activeEstablishmentPermissions.some((p) => p.can_configure_ia);
   const canAccessCardapio = isSuperAdmin || isAdmin || hasCardapioAccess;
+  const hasGalleryAccess = myPermissions.some(
+    (p) => p.is_active !== false && p.can_access_gallery !== false,
+  );
+  const canAccessGallery =
+    isSuperAdmin ||
+    (canAccessCardapio && (myPermissions.length === 0 ? isAdmin : hasGalleryAccess));
   const canEditCardapio =
     isSuperAdmin ||
     isAdmin ||
@@ -220,6 +229,7 @@ export function useUserPermissions() {
       highlineEstablishmentId: HIGHLINE_ESTABLISHMENT_ID,
       canAccessIaTraining,
       canAccessCardapio,
+      canAccessGallery,
       canEditCardapio,
       canViewActionLogs,
       myEstablishmentPermissions: myPermissions as MyEstablishmentPermission[],
@@ -239,6 +249,7 @@ export function useUserPermissions() {
     isWhatsappHighlineScopedUser,
     canAccessIaTraining,
     canAccessCardapio,
+    canAccessGallery,
     canEditCardapio,
     canViewActionLogs,
     myPermissions,

@@ -56,6 +56,9 @@ export function useSaasAccess() {
     /** Account admin da org (ou super): gerencia funcionários em /admin/users. */
     canManageOrgUsers: isOrgAccountAdmin || resolvePermission("reservas:update", legacy.isAdmin),
     canAccessCardapio: resolveModule("cardapio", legacy.canAccessCardapio),
+    canAccessGallery:
+      legacy.isSuperAdmin ||
+      (resolveModule("cardapio", legacy.canAccessCardapio) && legacy.canAccessGallery),
     canAccessWhatsapp: resolveModule("whatsapp", legacy.canAccessWhatsapp),
     canAccessEventos: resolveModule("eventos", legacy.canAccessAdmin),
     canAccessReservas: resolveModule("reservas", legacy.canAccessAdmin),

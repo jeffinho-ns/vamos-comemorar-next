@@ -66,6 +66,7 @@ export interface AppPermission {
   can_create_cardapio?: boolean;
   can_edit_cardapio?: boolean;
   can_delete_cardapio?: boolean;
+  can_access_gallery?: boolean;
   is_active: boolean;
   menu_access?: string[];
 }

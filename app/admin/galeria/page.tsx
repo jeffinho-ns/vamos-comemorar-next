@@ -132,7 +132,7 @@ export default function AdminGaleriaPage() {
 }
 
 function ScopedGalleryPage() {
-  const { canAccessCardapio, canEditCardapio } = useSaasAccess();
+  const { canAccessCardapio, canAccessGallery, canEditCardapio } = useSaasAccess();
   const { entitlements } = useEntitlements();
   const [legacy, setLegacy] = useState(false);
   const [houses, setHouses] = useState<{ id: number; name: string }[]>([]);
@@ -174,7 +174,7 @@ function ScopedGalleryPage() {
   }, [entitlements.organizationId]);
   if (useLegacy) return <LegacyGalleryPage />;
   if (legacy) return <div className="p-6"><button type="button" onClick={() => setLegacy(false)}>Voltar à galeria por estabelecimento</button><LegacyGalleryPage /></div>;
-  return <AdminSaasGuard allowed={canAccessCardapio}>
+  return <AdminSaasGuard allowed={canAccessCardapio && canAccessGallery}>
     <div className="p-6 space-y-4">
       <h1 className="text-2xl font-bold">Galeria de Imagens</h1>
       <button type="button" onClick={() => setLegacy(true)}>Abrir galeria legado das casas fora do piloto</button>
@@ -195,7 +195,7 @@ function ScopedGalleryPage() {
 }
 
 function LegacyGalleryPage() {
-  const { canAccessCardapio } = useSaasAccess();
+  const { canAccessCardapio, canAccessGallery } = useSaasAccess();
   const { entitlements } = useEntitlements();
   const API_URL =
     process.env.NEXT_PUBLIC_API_URL ||
@@ -485,7 +485,7 @@ function LegacyGalleryPage() {
   );
 
   return (
-    <AdminSaasGuard allowed={canAccessCardapio}>
+    <AdminSaasGuard allowed={canAccessCardapio && canAccessGallery}>
       <div className="p-6 space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
