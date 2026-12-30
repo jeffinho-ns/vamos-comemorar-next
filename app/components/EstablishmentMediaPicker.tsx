@@ -2,29 +2,44 @@
 
 import { useEffect, useState, useRef } from 'react';
 import ImageCropModal from './ImageCropModal';
-import { getApiUrl } from '@/app/config/api';
+import { useEntitlements } from '@/app/context/EntitlementsContext';
+import {
+  ESTABLISHMENT_MEDIA_MAX_BYTES,
+  assertCroppedBlobWithinLimit,
+  mediaApiBase,
+  mediaErrorMessage,
+  previewUrlFromStoragePath,
+  readMediaError,
+  requireMediaAuthHeaders,
+  type MediaAsset,
+  type MediaModule,
+} from '@/app/utils/establishmentMedia';
 
-export type MediaAsset = {
-  id: string | number;
-  establishment_id: number;
-  storage_path: string;
-  original_filename: string | null;
-  url: string;
-};
+export type { MediaAsset };
 
 type Props = {
   establishmentId: number;
   onSelect: (asset: MediaAsset, absoluteUrl: string) => void;
   canUpload?: boolean;
-  module?: 'cardapio' | 'eventos';
+  module?: MediaModule;
+  selectUploaded?: boolean;
 };
 
 // Remount on house changes to prevent stale selections or uploads.
 export default function EstablishmentMediaPicker(props: Props) {
-  return <ScopedPicker key={props.establishmentId + ':' + (props.module || 'cardapio')} {...props} />;
+  const { entitlements } = useEntitlements();
+  return <ScopedPicker key={props.establishmentId + ':' + (props.module || 'cardapio') + ':' + String(entitlements.organizationId ?? '')} {...props} />;
 }
 
-function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = 'cardapio' }: Props) {
+function ScopedPicker({
+  establishmentId,
+  onSelect,
+  canUpload = false,
+  module = 'cardapio',
+  selectUploaded = false,
+}: Props) {
+  const { entitlements } = useEntitlements();
+  const organizationId = entitlements.organizationId;
   const [assets, setAssets] = useState<MediaAsset[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -37,16 +52,11 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = '
   const alive = useRef(false);
   const uploadLock = useRef(false);
   const uploadAbort = useRef<AbortController | null>(null);
-  const base = getApiUrl().replace(/\/+$/, '');
+  const base = mediaApiBase();
   const endpoint = base + '/api/media/establishments/' + establishmentId + '/assets';
 
-  function headers() {
-    const token = localStorage.getItem('authToken');
-    if (!token) throw new Error('Sessão expirada. Entre novamente.');
-    return { Authorization: 'Bearer ' + token };
-  }
   function imageUrl(asset: MediaAsset) {
-    return base + '/public/images/' + encodeURIComponent(asset.storage_path);
+    return previewUrlFromStoragePath(asset.storage_path, base);
   }
 
   useEffect(() => {
@@ -66,11 +76,16 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = '
       try {
         if (!Number.isSafeInteger(establishmentId) || establishmentId <= 0) throw new Error('Selecione um estabelecimento válido.');
         const query = new URLSearchParams({ page: String(page), limit: '30', search, module });
-        const response = await fetch(endpoint + '?' + query, { headers: headers(), cache: 'no-store', signal: controller.signal });
-        if (!response.ok) throw new Error('Não foi possível carregar a galeria (' + response.status + ').');
+        const response = await fetch(endpoint + '?' + query, {
+          headers: requireMediaAuthHeaders(organizationId),
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(await readMediaError(response));
         const data = await response.json();
         if (!controller.signal.aborted) {
-          setAssets((data.assets as MediaAsset[]).filter(a => Number(a.establishment_id) === establishmentId));
+          const list = Array.isArray(data.assets) ? data.assets as MediaAsset[] : [];
+          setAssets(list.filter(a => Number(a.establishment_id) === establishmentId));
           setHasMore(data.hasMore === true);
         }
       } catch (e) {
@@ -80,7 +95,7 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = '
       }
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [endpoint, establishmentId, page, search, revision, module]);
+  }, [endpoint, establishmentId, page, search, revision, module, organizationId]);
 
   async function send(blob: Blob, name: string) {
     if (!canUpload || uploadLock.current) return;
@@ -90,20 +105,28 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = '
     const controller = new AbortController();
     uploadAbort.current = controller;
     try {
+      assertCroppedBlobWithinLimit(blob);
       const body = new FormData();
       body.append('image', blob, name);
-      const response = await fetch(endpoint + '?module=' + module, { method: 'POST', headers: headers(), body, signal: controller.signal });
-      if (!response.ok) throw new Error('Não foi possível cadastrar a imagem (' + response.status + ').');
+      const response = await fetch(endpoint + '?module=' + module, {
+        method: 'POST',
+        headers: requireMediaAuthHeaders(organizationId),
+        body,
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(await readMediaError(response));
       const { asset } = await response.json() as { asset: MediaAsset };
-      if (Number(asset.establishment_id) !== establishmentId) throw new Error('Estabelecimento divergente.');
+      if (!asset || Number(asset.establishment_id) !== establishmentId) throw new Error('Estabelecimento divergente.');
       if (!alive.current || controller.signal.aborted) return;
       setCrop(null);
       setSearch('');
       setPage(1);
       setAssets(previous => [asset, ...previous.filter(a => a.id !== asset.id)]);
       setRevision(v => v + 1);
+      if (selectUploaded) onSelect(asset, imageUrl(asset));
     } catch (e) {
       if (alive.current && !controller.signal.aborted) setError(e instanceof Error ? e.message : 'Erro no upload.');
+      throw e;
     } finally {
       uploadLock.current = false;
       if (alive.current) setUploading(false);
@@ -120,7 +143,7 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = '
           onChange={e => {
             const file = e.target.files?.[0]; e.target.value = '';
             if (!file) return;
-            if (file.size > 5 * 1024 * 1024) { setError('Limite de 5 MB.'); return; }
+            if (file.size > ESTABLISHMENT_MEDIA_MAX_BYTES) { setError(mediaErrorMessage(400, { error: 'Limite de 5 MB.' })); return; }
             setCrop({ url: URL.createObjectURL(file), name: file.name });
           }} />
       </label>}
@@ -142,6 +165,6 @@ function ScopedPicker({ establishmentId, onSelect, canUpload = false, module = '
     </div>
     {crop && <ImageCropModal isOpen imageSrc={crop.url} defaultFullImage
       onClose={() => { if (!uploading) setCrop(null); }}
-      onCropComplete={blob => { void send(blob, crop.name); }} />}
+      onCropComplete={blob => send(blob, crop.name)} />}
   </div>;
 }

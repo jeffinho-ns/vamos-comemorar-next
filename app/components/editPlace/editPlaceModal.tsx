@@ -3,7 +3,18 @@
 import React, { useState, useEffect } from "react";
 import { MdClose, MdCloudUpload, MdImage } from "react-icons/md";
 import Modal from "../ui/Modal";
-import { uploadImage as uploadImageToFirebase } from "@/app/services/uploadService";
+import { readAuthToken } from "@/app/utils/readAuthToken";
+import PlaceMediaPicker from "@/app/components/PlaceMediaPicker";
+import { useEntitlements } from "@/app/context/EntitlementsContext";
+import {
+  isEstablishmentMediaEnabled,
+  persistStoragePath,
+  previewUrlFromStoragePath,
+  resolveCanonicalEstablishmentId,
+  uploadEstablishmentAsset,
+  uploadSharedImageViaApi,
+  mediaAuthHeaders,
+} from "@/app/utils/establishmentMedia";
 
 interface Place {
   id?: string;
@@ -79,6 +90,12 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
   const [photos, setPhotos] = useState<(File | null)[]>(Array(10).fill(null));
   const [previewPhotos, setPreviewPhotos] = useState<string[]>(Array(10).fill(""));
   const [logoUrl, setLogoUrl] = useState<string | null>(currentPlace?.logo || "");
+  const { entitlements } = useEntitlements();
+  const mediaEnabled = isEstablishmentMediaEnabled();
+  const placeId = Number(currentPlace?.id);
+  const [mediaField, setMediaField] = useState<"logo" | number | null>(null);
+  const [catalogLogoPath, setCatalogLogoPath] = useState<string | null>(null);
+  const [catalogPhotoPaths, setCatalogPhotoPaths] = useState<(string | null)[]>(Array(10).fill(null));
   const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL_LOCAL;
 
   useEffect(() => {
@@ -116,12 +133,12 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
     if (!isOpen || !currentPlace?.id) return;
 
     const fetchPlaceDetails = async () => {
-      const token = localStorage.getItem("authToken");
+      const token = readAuthToken();
       if (!token) return;
 
       try {
         const response = await fetch(`${API_URL}/api/places/${currentPlace.id}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: mediaAuthHeaders(entitlements.organizationId),
         });
         if (!response.ok) return;
 
@@ -164,7 +181,7 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
     };
 
     fetchPlaceDetails();
-  }, [isOpen, currentPlace?.id, API_URL]);
+  }, [isOpen, currentPlace?.id, API_URL, entitlements.organizationId]);
   
 
   useEffect(() => {
@@ -212,16 +229,44 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
     e.preventDefault();
     if (!validateForm()) return;
 
-    const token = localStorage.getItem("authToken");
+    const token = readAuthToken();
     if (!token) {
       setErrorMessage("Token não encontrado. Faça login novamente.");
       return;
     }
 
     try {
-      let imageUrl = logo;
+      const hasNewMedia = Boolean(selectedFile) || photos.some(Boolean) || Boolean(catalogLogoPath) || catalogPhotoPaths.some(Boolean);
+      let catalogEstablishmentId: number | null = null;
+      if (mediaEnabled && hasNewMedia) {
+        if (!Number.isSafeInteger(placeId) || placeId <= 0) {
+          throw new Error("Mapeamento do estabelecimento não encontrado. A galeria não usa acervo global.");
+        }
+        catalogEstablishmentId = await resolveCanonicalEstablishmentId({
+          kind: "place",
+          id: placeId,
+          module: "cardapio",
+          organizationId: entitlements.organizationId,
+        });
+      }
+
+      let imageUrl = persistStoragePath(catalogLogoPath || logo) || catalogLogoPath || logo;
       if (selectedFile) {
-        imageUrl = await uploadImageToFirebase(selectedFile, "places/logo");
+        imageUrl = mediaEnabled && catalogEstablishmentId
+          ? persistStoragePath((await uploadEstablishmentAsset({
+              establishmentId: catalogEstablishmentId,
+              module: "cardapio",
+              blob: selectedFile,
+              filename: selectedFile.name,
+              organizationId: entitlements.organizationId,
+            })).storage_path)
+          : (await uploadSharedImageViaApi({
+              file: selectedFile,
+              filename: selectedFile.name,
+              folder: "places/logo",
+              organizationId: entitlements.organizationId,
+              type: "place_logo",
+            })).persistValue;
       } else if (logo && (logo.startsWith("data:") || logo.startsWith("blob:"))) {
         // Se ainda estiver em preview local e não houve upload, manter vazio para evitar persistir data/blob URL
         imageUrl = currentPlace?.logo || "";
@@ -231,13 +276,31 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
       for (let i = 0; i < previewPhotos.length; i++) {
         const file = photos[i];
         if (file) {
-          const url = await uploadImageToFirebase(file, "places/photos");
+          const url = mediaEnabled && catalogEstablishmentId
+            ? persistStoragePath((await uploadEstablishmentAsset({
+                establishmentId: catalogEstablishmentId,
+                module: "cardapio",
+                blob: file,
+                filename: file.name,
+                organizationId: entitlements.organizationId,
+              })).storage_path)
+            : (await uploadSharedImageViaApi({
+                file,
+                filename: file.name,
+                folder: "places/photos",
+                organizationId: entitlements.organizationId,
+                type: "place_photo",
+              })).persistValue;
           finalPhotoUrls.push(url);
+          continue;
+        }
+        if (catalogPhotoPaths[i]) {
+          finalPhotoUrls.push(catalogPhotoPaths[i] as string);
           continue;
         }
         const existing = previewPhotos[i];
         if (existing && !existing.startsWith("blob:")) {
-          finalPhotoUrls.push(existing);
+          finalPhotoUrls.push(persistStoragePath(existing) || existing);
         }
       }
 
@@ -267,7 +330,7 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...mediaAuthHeaders(entitlements.organizationId),
         },
         body: JSON.stringify(dataToSend),
       });
@@ -282,7 +345,7 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
       onRequestClose();
     } catch (error) {
       console.error("Erro ao enviar dados:", error);
-      setErrorMessage("Ocorreu um erro ao atualizar o local. Tente novamente.");
+      setErrorMessage(error instanceof Error ? error.message : "Ocorreu um erro ao atualizar o local. Tente novamente.");
     }
   };
 
@@ -293,7 +356,9 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
   const previewLogoSrc = (() => {
     if (logo && (logo.startsWith("data:") || logo.startsWith("blob:"))) return logo;
     if (!logoUrl) return "";
-    return logoUrl.startsWith("http") ? logoUrl : `${API_URL}/uploads/${logoUrl}`;
+    if (logoUrl.startsWith("http")) return logoUrl;
+    if (logoUrl.startsWith("media/establishments/") || logoUrl.includes("/")) return previewUrlFromStoragePath(logoUrl);
+    return `${API_URL}/uploads/${logoUrl}`;
   })();
 
   const SectionTitle = ({ children }: { children: React.ReactNode }) => (
@@ -354,6 +419,19 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
               accept="image/*"
               className="hidden"
             />
+            {mediaEnabled && (
+              <button
+                type="button"
+                className="absolute bottom-1 right-1 rounded bg-white/90 px-1 text-[10px] text-blue-700"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMediaField(index);
+                }}
+              >
+                Acervo
+              </button>
+            )}
           </label>
         ))}
       </div>
@@ -382,6 +460,39 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
           <MdClose size={22} />
         </button>
       </div>
+
+      {mediaEnabled && mediaField !== null && (
+        <div className="border-b border-gray-100 px-6 py-4">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="font-semibold text-gray-900">Acervo do estabelecimento</p>
+            <button type="button" onClick={() => setMediaField(null)}>Fechar</button>
+          </div>
+          <PlaceMediaPicker
+            placeId={placeId}
+            onSelect={(storagePath, previewUrl) => {
+              const persisted = persistStoragePath(storagePath);
+              const preview = previewUrl || previewUrlFromStoragePath(persisted);
+              if (mediaField === "logo") {
+                setSelectedFile(null);
+                setCatalogLogoPath(persisted);
+                setLogo(preview);
+                setLogoUrl(preview);
+              } else {
+                const nextPhotos = [...photos];
+                nextPhotos[mediaField] = null;
+                setPhotos(nextPhotos);
+                const nextCatalog = [...catalogPhotoPaths];
+                nextCatalog[mediaField] = persisted;
+                setCatalogPhotoPaths(nextCatalog);
+                const nextPreviews = [...previewPhotos];
+                nextPreviews[mediaField] = preview;
+                setPreviewPhotos(nextPreviews);
+              }
+              setMediaField(null);
+            }}
+          />
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
@@ -525,6 +636,11 @@ const EditPlaceModal: React.FC<EditPlaceModalProps> = ({
                   className="hidden"
                 />
               </label>
+              {mediaEnabled && (
+                <button type="button" className="text-sm text-blue-700 underline" onClick={() => setMediaField("logo")}>
+                  Escolher no acervo
+                </button>
+              )}
             </div>
           </section>
 

@@ -15,6 +15,16 @@ const nextConfig = {
                 pathname: '/public/images/**',
             },
             {
+                protocol: 'http',
+                hostname: 'localhost',
+                pathname: '/public/images/**',
+            },
+            {
+                protocol: 'http',
+                hostname: '127.0.0.1',
+                pathname: '/public/images/**',
+            },
+            {
                 protocol: 'https',
                 hostname: 'api.agilizaiapp.com.br',
                 pathname: '/uploads/**',

@@ -15,6 +15,7 @@ import {
 import { FaBirthdayCake, FaPalette, FaGift } from "react-icons/fa";
 import Footer from "../components/footer/footer";
 import Header from "../components/header/header";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 import imgBanner from "@/app/assets/justino/capa-justino.png";
 import "react-multi-carousel/lib/styles.css";
 import Carousel from "react-multi-carousel";
@@ -114,6 +115,10 @@ const Justino = () => {
     }
 
     // Se já é uma URL completa do Cloudinary, retornar como está
+    if (trimmed.includes("/") && !trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+      return resolvePublicImageUrl(trimmed);
+    }
+
     if (trimmed.startsWith('https://res.cloudinary.com')) {
       return trimmed;
     }

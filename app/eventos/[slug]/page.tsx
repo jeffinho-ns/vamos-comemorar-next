@@ -7,21 +7,18 @@ import Image from 'next/image';
 import { useMediaQuery } from 'react-responsive';
 import { PublicEventResponse, EventCategory, EventItem, EventSeal } from '@/app/types/executiveEvents';
 import ImageSlider from '../../components/ImageSlider/ImageSlider';
+import { resolvePublicImageUrl } from '@/app/utils/publicImageUrl';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.agilizaiapp.com.br';
 const BASE_IMAGE_URL = 'https://grupoideiaum.com.br/cardapio-agilizaiapp/';
 const PLACEHOLDER_IMAGE_URL = '/placeholder-cardapio.svg';
 
 const getValidImageUrl = (filename?: string | null): string => {
-  if (!filename || typeof filename !== 'string' || filename.trim() === '' || filename === 'null') {
-    return PLACEHOLDER_IMAGE_URL;
-  }
-  
-  if (filename.startsWith('http://') || filename.startsWith('https://')) {
-    return filename;
-  }
-  
-  return `${BASE_IMAGE_URL}${filename}`;
+  return resolvePublicImageUrl(filename, {
+    placeholder: PLACEHOLDER_IMAGE_URL,
+    legacyBase: BASE_IMAGE_URL,
+    apiBase: API_URL,
+  });
 };
 
 interface EventPageProps {

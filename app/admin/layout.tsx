@@ -31,6 +31,7 @@ import {
 } from "react-icons/md";
 import logBrand from "../assets/logo-agilizai-h.png"; // Verifique o caminho
 import UserMenu from "../components/UserMenu/UserMenu"; // Verifique o caminho
+import OrganizationSwitcher from "../components/admin/OrganizationSwitcher";
 import AdminPageViewLogger from "../components/AdminPageViewLogger";
 import { useSaasAccess } from "../hooks/useSaasAccess";
 import { useEntitlements } from "../context/EntitlementsContext";
@@ -48,6 +49,10 @@ import { groupNavLinks, flattenNavLinks } from "../config/adminNavGrouping";
 import AdminPageGate from "../components/AdminPageGate";
 import StaffAgentFloat from "../components/admin/StaffAgentFloat";
 import AdminSidebarNav from "../components/admin/AdminSidebarNav";
+import {
+  canSeeGalleryNav,
+  withGalleryNavLink,
+} from "../utils/establishmentMediaNav";
 import { useAppContext } from "../context/AppContext";
 import { isWhatsappHighlineScopedEmail } from "../config/whatsapp-highline-access";
 import {
@@ -62,6 +67,8 @@ import {
 import AdminMenuRecovery from "../components/admin/AdminMenuRecovery";
 import { ensureAuthSessionFromStorage } from "../utils/authSession";
 import { readAuthToken } from "../utils/readAuthToken";
+import { installAdminApiAuthInterceptor } from "../utils/adminApiAuth";
+import { ORGANIZATION_CHANGED_EVENT } from "../utils/activeOrganization";
 import { shouldEnforceEntitlements } from "../utils/saasMode";
 import {
   isAdminRole as isAdminNavRole,
@@ -124,6 +131,17 @@ export default function DashboardLayout({
   const [cookieEmail, setCookieEmail] = useState("");
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [clientSessionReady, setClientSessionReady] = useState(false);
+  useEffect(() => {
+    const uninstall = installAdminApiAuthInterceptor();
+    const onOrganizationChanged = () => {
+      window.location.reload();
+    };
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => {
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+      uninstall();
+    };
+  }, []);
   useEffect(() => {
     ensureAuthSessionFromStorage();
     setCookieRole(readSessionRoleSync());
@@ -373,17 +391,6 @@ export default function DashboardLayout({
         { href: "/admin/justino360", label: "Justino360", icon: MdAssignmentTurnedIn },
       ];
 
-      // Super Admins: ver acesso à página de Galeria
-      if (isSuperAdmin) {
-        const guiaIndex = links.findIndex((l) => l.href === "/admin/guia");
-        const insertAt = guiaIndex >= 0 ? guiaIndex + 1 : links.length;
-        links.splice(insertAt, 0, {
-          href: "/admin/galeria",
-          label: "Galeria",
-          icon: MdPhotoLibrary,
-        });
-      }
-
       return links;
     }
 
@@ -600,6 +607,16 @@ export default function DashboardLayout({
     ];
   }
 
+  navLinks = withGalleryNavLink(
+    navLinks,
+    { href: "/admin/galeria", label: "Galeria", icon: MdPhotoLibrary },
+    canSeeGalleryNav({
+      canAccessCardapio,
+      isSuperAdmin,
+      navHrefs: navLinks.map((link) => link.href),
+    }),
+  );
+
   // Se não há links disponíveis para o usuário, redireciona para acesso negado
   useEffect(() => {
     if (
@@ -764,7 +781,10 @@ export default function DashboardLayout({
               {getActiveLabel()}
             </h1>
           </div>
-          <UserMenu />
+          <div className="flex items-center gap-3">
+            <OrganizationSwitcher />
+            <UserMenu />
+          </div>
         </header>
 
         {/* O conteúdo da página ativa é renderizado aqui */}

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import Modal from "../ui/Modal";
 import Image from "next/image";
+import { resolvePublicImageUrl, resolvePlaceLogoUrl } from "@/app/utils/publicImageUrl";
 import icon1 from "../../assets/icones/area.png";
 import icon2 from "../../assets/icones/acessivel.png";
 import icon3 from "../../assets/icones/estacionamento.png";
@@ -50,7 +51,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
         fetch(`${API_URL}/api/places/${casaId}`)
           .then((res) => res.json())
           .then((data) => {
-            setLogoSrc(data?.logo ? `${API_URL}/uploads/${data.logo}` : null);
+            setLogoSrc(data?.logo ? resolvePlaceLogoUrl(data.logo, { apiBase: API_URL, placeholder: "" }) : null);
           })
           .catch(() => setLogoSrc(null));
       }
@@ -121,7 +122,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     <div className="flex gap-4">
       <div className="relative w-2/5 h-36">
         <Image
-          src={`${BASE_IMAGE_URL}${eventData.imagem_do_evento}`}
+          src={resolvePublicImageUrl(eventData.imagem_do_evento, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL })}
           alt={eventData.nome_do_evento}
           fill
           objectFit="cover"
@@ -215,7 +216,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       <div className="flex flex-col items-center mt-4">
         <div className="w-48 h-48 mb-2 rounded-lg overflow-hidden">
           <Image
-            src={`${BASE_IMAGE_URL}${eventData.imagem_do_combo}`}
+            src={resolvePublicImageUrl(eventData.imagem_do_combo, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL })}
             alt="Imagem do Combo"
             layout="responsive"
             width={192}

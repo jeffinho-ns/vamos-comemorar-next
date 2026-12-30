@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import ReservationModal from "../reservationModal/reservationModal";
 import { MdEvent, MdAccessTime } from "react-icons/md";
 import Image from "next/image";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 
 interface EventData {
   id: number;
@@ -51,9 +52,12 @@ const Programacao: React.FC<ProgramacaoProps> = ({ barId, logo, location, establ
       return trimmed;
     }
     
-    // Se ainda é apenas um filename (legado do FTP), construir URL do FTP
-    return `${BASE_IMAGE_URL}${trimmed}`;
-  }, []);
+    return resolvePublicImageUrl(trimmed, {
+      placeholder: "https://placehold.co/400x300?text=Sem+Imagem",
+      legacyBase: BASE_IMAGE_URL,
+      apiBase: API_URL,
+    });
+  }, [API_URL]);
 
   // Mapeamento de estabelecimentos para nomes na API
   const establishmentNameMap = useCallback((): Record<string, string> => ({

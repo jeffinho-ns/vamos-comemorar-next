@@ -24,12 +24,21 @@ import { AUTH_CHANGED_EVENT } from "../utils/authSession";
 import { parseBiMenuAccess } from "../utils/biJustinoAccess";
 import { readAuthToken } from "../utils/readAuthToken";
 import { readSuperAdminFromCookie } from "../utils/superAdminAccess";
+import {
+  readActiveOrganizationId,
+  setActiveOrganizationId,
+} from "../utils/activeOrganization";
+import { withOrganizationHeader } from "../utils/establishmentMediaCore";
 
 export interface Entitlements {
   allowAll: boolean;
   modules: string[];
   permissions: string[];
   organizationId: number | null;
+  /** Organizações do usuário quando há mais de uma membership. */
+  organizationIds?: number[];
+  /** Dual-org sem organização ativa no token/header. */
+  contextRequired?: boolean;
   /** IDs operacionais (place/bar) permitidos ao usuário. */
   establishmentIds?: number[];
   /** Usuário legado (UEP) sem permissões finas — espelha a API. */
@@ -52,6 +61,7 @@ interface EntitlementsContextValue {
   /** Token ausente, inválido ou expirado. */
   unauthorized: boolean;
   refresh: () => Promise<void>;
+  selectOrganization: (organizationId: number) => Promise<void>;
 }
 
 const ALLOW_ALL: Entitlements = {
@@ -91,6 +101,7 @@ const EntitlementsContext = createContext<EntitlementsContextValue>({
   failed: false,
   unauthorized: false,
   refresh: async () => {},
+  selectOrganization: async () => {},
 });
 
 const ENTITLEMENTS_TIMEOUT_MS = 6000;
@@ -149,7 +160,10 @@ export function EntitlementsProvider({ children }: { children: ReactNode }) {
       const timer = window.setTimeout(() => controller.abort(), ENTITLEMENTS_TIMEOUT_MS);
       try {
         const res = await fetch(`${operationalApiBase(token) || getApiUrl()}/api/me/entitlements`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: withOrganizationHeader(
+            { Authorization: `Bearer ${token}` },
+            readActiveOrganizationId(),
+          ),
           signal: controller.signal,
         });
         if (stale()) return;
@@ -173,6 +187,10 @@ export function EntitlementsProvider({ children }: { children: ReactNode }) {
             modules: Array.isArray(data.modules) ? data.modules : [],
             permissions: Array.isArray(data.permissions) ? data.permissions : [],
             organizationId: data.organizationId ?? null,
+            organizationIds: Array.isArray(data.organizationIds)
+              ? data.organizationIds.map(Number).filter((n) => n > 0)
+              : [],
+            contextRequired: data.contextRequired === true,
             establishmentIds: Array.isArray(data.establishmentIds)
               ? data.establishmentIds.map(Number).filter((n) => n > 0)
               : [],
@@ -220,9 +238,22 @@ export function EntitlementsProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
   }, [refresh]);
 
+  const selectOrganization = useCallback(async (organizationId: number) => {
+    const org = Number(organizationId);
+    if (!Number.isSafeInteger(org) || org <= 0) return;
+    setActiveOrganizationId(org);
+    await refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (entitlements.organizationId) {
+      setActiveOrganizationId(entitlements.organizationId);
+    }
+  }, [entitlements.organizationId]);
+
   const value = useMemo<EntitlementsContextValue>(
-    () => ({ entitlements, loading, failed, unauthorized, refresh }),
-    [entitlements, loading, failed, unauthorized, refresh],
+    () => ({ entitlements, loading, failed, unauthorized, refresh, selectOrganization }),
+    [entitlements, loading, failed, unauthorized, refresh, selectOrganization],
   );
 
   return (

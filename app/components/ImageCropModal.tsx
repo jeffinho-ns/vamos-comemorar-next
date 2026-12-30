@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState, useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Cropper from "react-easy-crop";
 import { motion } from "framer-motion";
+import { assertCroppedBlobWithinLimit } from "@/app/utils/establishmentMedia";
 import {
   MdClose,
   MdCheck,
@@ -17,7 +19,7 @@ interface ImageCropModalProps {
   isOpen: boolean;
   imageSrc: string;
   onClose: () => void;
-  onCropComplete: (croppedImageBlob: Blob) => void;
+  onCropComplete: (croppedImageBlob: Blob) => void | Promise<void>;
   aspectRatio?: number; // Se não fornecido, será quadrado (1:1)
   /** Abre já em "imagem inteira" (capa). O quadrado continua disponível no modal. */
   defaultFullImage?: boolean;
@@ -755,7 +757,8 @@ export default function ImageCropModal({
         blobType: croppedImage.type,
       });
 
-      onCropComplete(croppedImage);
+      assertCroppedBlobWithinLimit(croppedImage);
+      await onCropComplete(croppedImage);
       onClose();
     } catch (error) {
       console.error("❌ Erro ao processar imagem:", error);
@@ -790,14 +793,17 @@ export default function ImageCropModal({
   };
 
   if (!isOpen) return null;
+  if (typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center p-4"
-      onClick={onClose}
+      className="fixed inset-0 bg-black bg-opacity-75 z-[80] flex items-center justify-center p-4"
+      onClick={() => {
+        if (!isProcessing) onClose();
+      }}
     >
       <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
@@ -834,8 +840,11 @@ export default function ImageCropModal({
             </button>
 
             <button
-              onClick={onClose}
-              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
+              onClick={() => {
+                if (!isProcessing) onClose();
+              }}
+              disabled={isProcessing}
+              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors disabled:opacity-40"
             >
               <MdClose className="w-6 h-6" />
             </button>
@@ -1214,6 +1223,7 @@ export default function ImageCropModal({
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }

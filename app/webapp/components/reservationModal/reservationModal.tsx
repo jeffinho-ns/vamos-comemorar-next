@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Modal from "../../../components/ui/Modal";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 
 interface ReservationModalProps {
   isOpen: boolean;
@@ -55,7 +56,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({ isOpen, onRequestCl
         <div>
           <div className="flex items-center mb-4">
             <Image
-              src={`${BASE_IMAGE_URL}${reservationData.imagem_do_evento}`}
+              src={resolvePublicImageUrl(reservationData.imagem_do_evento, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined })}
               alt="Imagem do evento"
               width={80}
               height={80}

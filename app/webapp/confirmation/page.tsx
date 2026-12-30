@@ -6,6 +6,7 @@ import Footer from "../../components/footer/footer";
 import { useSearchParams } from "next/navigation";
 import logoBlue from "@/app/assets/logo-agilizai-h.png";
 import Image from "next/image";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 
 interface Reserva {
   id: number;
@@ -55,7 +56,7 @@ function ReservationDetails() {
             setReserva({
               ...data,
               imagem_do_evento: data.imagem_do_evento
-                ? `${BASE_IMAGE_URL}${data.imagem_do_evento}`
+                ? resolvePublicImageUrl(data.imagem_do_evento, { placeholder: storedBanner || "", legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined })
                 : storedBanner || "",
             });
           } else {

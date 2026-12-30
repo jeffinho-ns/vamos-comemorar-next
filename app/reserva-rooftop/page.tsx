@@ -15,6 +15,7 @@ import {
 import { FaBirthdayCake, FaPalette, FaGift } from "react-icons/fa";
 import Footer from "../components/footer/footer";
 import Header from "../components/header/header";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 import imgBanner from "@/app/assets/highline/capa-highline.jpeg";
 import "react-multi-carousel/lib/styles.css";
 import Carousel from "react-multi-carousel";
@@ -92,6 +93,10 @@ export const ReservaVenuePage = ({ venue }: { venue: ReservaVenueConfig }) => {
       trimmed === "NULL"
     ) {
       return "/placeholder-cardapio.svg";
+    }
+
+    if (trimmed.includes("/") && !trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+      return resolvePublicImageUrl(trimmed);
     }
 
     if (trimmed.startsWith("https://res.cloudinary.com")) {

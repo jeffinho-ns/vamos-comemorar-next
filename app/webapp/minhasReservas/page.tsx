@@ -9,6 +9,7 @@ import styles from "./minhasReservas.module.scss";
 import defaultBanner from "@/app/assets/highline/capa-highline.jpeg";
 import logoBlue from "@/app/assets/logo-agilizai-h.png";
 import { useRouter } from "next/navigation"; // Alteração aqui para o useRouter correto
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 
 interface Reserva {
   id: number;
@@ -45,7 +46,7 @@ export default function MinhasReservas() {
             .map((reserva: Reserva) => ({
               ...reserva,
               imagem_do_evento: reserva.imagem_do_evento
-                ? `${BASE_IMAGE_URL}${reserva.imagem_do_evento}`
+                ? resolvePublicImageUrl(reserva.imagem_do_evento, { placeholder: bannerSrc, legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined })
                 : bannerSrc,
             }));
   

@@ -8,6 +8,9 @@ import { filterEstablishmentListForUser } from "@/app/utils/establishmentAccessR
 import { filterEstablishmentsByModule } from "@/app/utils/establishmentModuleAccess";
 import AdminSaasGuard from "@/app/components/AdminSaasGuard";
 import { useSaasAccess } from "@/app/hooks/useSaasAccess";
+import { resolvePlaceLogoUrl } from "@/app/utils/publicImageUrl";
+import { authHeaders } from "@/app/utils/readAuthToken";
+import { ORGANIZATION_CHANGED_EVENT } from "@/app/utils/activeOrganization";
 
 // Componentes do painel (serão criados em seguida)
 import ResumoEventos from "../../components/painel/ResumoEventos";
@@ -96,15 +99,12 @@ export default function PainelEventos() {
     if (hasSelectedRef.current) return; // Evita múltiplas chamadas
     
     setLoading(true);
-    const token = localStorage.getItem("authToken");
     console.log("API_URL sendo usada:", API_URL);
 
     try {
       // Força uso de places (IDs corretos para integração com camarotes)
       const response = await fetch(`${API_URL}/api/places`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: authHeaders(),
       });
 
       if (!response.ok) throw new Error("Erro ao buscar estabelecimentos");
@@ -121,7 +121,7 @@ export default function PainelEventos() {
         ).map((place: any) => ({
           id: place.id,
           name: place.name || "Sem nome",
-          logo: place.logo ? `${API_URL}/uploads/${place.logo}` : "/assets/default-logo.png",
+          logo: resolvePlaceLogoUrl(place.logo, { apiBase: API_URL, placeholder: "/assets/default-logo.png" }),
           address: place.street ? `${place.street}, ${place.number || ''}`.trim() : "Endereço não informado"
         }));
       } else if (data.data && Array.isArray(data.data)) {
@@ -131,7 +131,7 @@ export default function PainelEventos() {
         ).map((place: any) => ({
           id: place.id,
           name: place.name || "Sem nome",
-          logo: place.logo ? `${API_URL}/uploads/${place.logo}` : "/assets/default-logo.png",
+          logo: resolvePlaceLogoUrl(place.logo, { apiBase: API_URL, placeholder: "/assets/default-logo.png" }),
           address: place.street ? `${place.street}, ${place.number || ''}`.trim() : "Endereço não informado"
         }));
       } else {
@@ -233,6 +233,16 @@ export default function PainelEventos() {
       fetchEstablishments();
     }
   }, [establishmentPermissions.isLoading, fetchEstablishments]);
+
+  useEffect(() => {
+    const onOrganizationChanged = () => {
+      hasSelectedRef.current = false;
+      setSelectedEstablishment(null);
+      void fetchEstablishments();
+    };
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+  }, [fetchEstablishments]);
 
   // Efeito adicional para garantir seleção quando estabelecimentos forem carregados
   useEffect(() => {

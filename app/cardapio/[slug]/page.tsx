@@ -42,6 +42,7 @@ import {
   resolveCardapioImageUrl,
   warmCardapioImageIndex,
 } from "@/app/utils/cardapioImageResolver";
+import { cardapioPublicApiBase } from "@/app/utils/cardapioPublicApi";
 import MenuItemPrice from "@/app/components/MenuItemPrice";
 import { resolveMenuPriceDisplay } from "@/app/utils/menuItemPrice";
 
@@ -555,16 +556,7 @@ function parseAdImagesFromBar(bar: BarFromAPI): { url: string; link: string }[] 
     .slice(0, 10);
 }
 
-function cardapioApiBase(): string {
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    if (host === "127.0.0.1" || host === "localhost") return "http://127.0.0.1:3016/api/cardapio";
-  }
-  return "https://api.agilizaiapp.com.br/api/cardapio";
-}
-
-const CARDAPIO_IMAGE_API = "https://api.agilizaiapp.com.br/api/cardapio";
-const API_BASE_URL = cardapioApiBase();
+const API_BASE_URL = cardapioPublicApiBase();
 const CARDAPIO_VISITOR_KEY = "agilizai-cardapio-visitor";
 
 function readCardapioVisitorKey(): string {
@@ -878,7 +870,7 @@ export default function CardapioBarPage({ params }: CardapioBarPageProps) {
       if (!slug) return;
 
       // Aquecer índice (filename -> URL Firebase) antes de resolver logo/capa
-      await warmCardapioImageIndex(CARDAPIO_IMAGE_API);
+      await warmCardapioImageIndex(API_BASE_URL);
 
       const barsResponse = await fetch(`${API_BASE_URL}/bars`);
       if (!barsResponse.ok)
