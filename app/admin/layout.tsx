@@ -109,6 +109,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const {
     canAccessCardapio,
+    canAccessGallery,
     canAccessWhatsapp,
     canViewActionLogs,
     canAccessJustino360,
@@ -612,6 +613,7 @@ export default function DashboardLayout({
     { href: "/admin/galeria", label: "Galeria", icon: MdPhotoLibrary },
     canSeeGalleryNav({
       canAccessCardapio,
+      canAccessGallery,
       isSuperAdmin,
       navHrefs: navLinks.map((link) => link.href),
     }),

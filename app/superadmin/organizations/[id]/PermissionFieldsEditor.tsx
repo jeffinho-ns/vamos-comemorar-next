@@ -36,9 +36,14 @@ export default function PermissionFieldsEditor({
                   type="checkbox"
                   className="mt-0.5"
                   checked={!!value[field.key]}
-                  onChange={(e) =>
-                    onChange({ ...value, [field.key]: e.target.checked })
-                  }
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    const next = { ...value, [field.key]: checked };
+                    if (field.key === "can_access_gallery" && checked) {
+                      next.can_view_cardapio = true;
+                    }
+                    onChange(next);
+                  }}
                 />
                 <span>
                   {field.label}

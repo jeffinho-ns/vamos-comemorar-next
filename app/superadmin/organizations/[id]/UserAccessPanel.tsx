@@ -6,6 +6,7 @@ import {
   activePermissionLabels,
   additiveAtendimentoFlags,
   additiveCardapioFlags,
+  additiveGalleryFlags,
   additiveReservasFlags,
   emptyEstablishmentPermissions,
   fullOperationPermissions,
@@ -698,6 +699,21 @@ export default function UserAccessPanel({
                                     </button>
                                     <button
                                       type="button"
+                                      disabled={saving}
+                                      onClick={() =>
+                                        grantAdditive(
+                                          card,
+                                          p.canonical_establishment_id,
+                                          additiveGalleryFlags(),
+                                          "Galeria",
+                                        )
+                                      }
+                                      className="rounded border border-emerald-800 px-2 py-1 text-emerald-300 hover:bg-emerald-950 disabled:opacity-50"
+                                    >
+                                      + Galeria
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => openPermEditor(card, p)}
                                       className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800"
                                     >
@@ -812,6 +828,25 @@ export default function UserAccessPanel({
                                 }
                               >
                                 + Cardápio
+                              </button>
+                              <button
+                                type="button"
+                                className="text-emerald-400 hover:underline"
+                                onClick={() =>
+                                  setPermEditor((p) =>
+                                    p
+                                      ? {
+                                          ...p,
+                                          perms: mergePermissionFlags(
+                                            p.perms,
+                                            additiveGalleryFlags(),
+                                          ),
+                                        }
+                                      : p,
+                                  )
+                                }
+                              >
+                                + Galeria
                               </button>
                               <button
                                 type="button"
