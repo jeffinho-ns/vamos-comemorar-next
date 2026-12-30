@@ -183,6 +183,16 @@ test("entitlements e troca de organização enviam x-organization-id", () => {
   assert.match(layout, /OrganizationSwitcher/);
 });
 
+test("timeout de entitlements não promove o tenant a allowAll", () => {
+  const context = readFileSync(new URL("../app/context/EntitlementsContext.tsx", import.meta.url), "utf8");
+  assert.match(context, /Fail-closed/);
+  assert.match(context, /setEntitlements\(DENY_ALL\);\s*setFailed\(!readSuperAdminFromCookie\(\)\)/);
+  assert.doesNotMatch(
+    context,
+    /catch \{[\s\S]*setEntitlements\(ALLOW_ALL\);\s*setFailed\(!readSuperAdminFromCookie\(\)\)/,
+  );
+});
+
 test("menu da galeria segue o conjunto de quem acessa o cardápio", () => {
   assert.equal(canSeeGalleryNav({ canAccessCardapio: true, isSuperAdmin: false }), true);
   assert.equal(canSeeGalleryNav({ canAccessCardapio: false, isSuperAdmin: true }), true);
