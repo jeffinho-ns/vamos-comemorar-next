@@ -12,6 +12,8 @@ import { useEstablishments } from "../../hooks/useEstablishments";
 import { useEstablishmentPermissions } from "../../hooks/useEstablishmentPermissions";
 import AdminSaasGuard from "@/app/components/AdminSaasGuard";
 import { useSaasAccess } from "@/app/hooks/useSaasAccess";
+import { resolvePlaceLogoUrl } from "@/app/utils/publicImageUrl";
+import { authHeaders } from "@/app/utils/readAuthToken";
 //import { WithPermission } from "../../components/WithPermission/WithPermission";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL_LOCAL || 'http://localhost:3001';
@@ -51,13 +53,11 @@ export default function Businesses() {
     ) {
       return;
     }
-    const authToken =
-      token || localStorage.getItem("authToken") || Cookies.get("authToken") || null;
     setDeletingId(business.id);
     try {
       const res = await fetch(`${API_URL}/api/places/${business.id}`, {
         method: "DELETE",
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        headers: authHeaders(),
       });
       if (res.ok) {
         await refetch();
@@ -214,11 +214,7 @@ export default function Businesses() {
                           <div className="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center overflow-hidden">
                             {business.logo && business.logo !== "default-logo.png" ? (
                               <Image
-                                src={
-                                  business.logo.startsWith("http")
-                                    ? business.logo
-                                    : `${API_URL}/uploads/${business.logo}`
-                                }
+                                src={resolvePlaceLogoUrl(business.logo, { apiBase: API_URL, placeholder: "" })}
                                 alt={business.name || "Logo"}
                                 width={48}
                                 height={48}

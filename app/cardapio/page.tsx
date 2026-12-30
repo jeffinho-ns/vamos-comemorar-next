@@ -11,6 +11,7 @@ import {
   resolveBarImageFromApi,
   warmCardapioImageIndex,
 } from '@/app/utils/cardapioImageResolver';
+import { cardapioPublicApiBase } from '@/app/utils/cardapioPublicApi';
 interface Bar {
   id: string | number;
   name: string;
@@ -27,7 +28,7 @@ interface Bar {
   longitude?: number;
 }
 
-const API_BASE_URL = 'https://api.agilizaiapp.com.br/api/cardapio';
+const API_BASE_URL = cardapioPublicApiBase();
 const PLACEHOLDER_BAR_URL = getCardapioPlaceholderUrl();
 
 const resolveCoverImage = (coverImageUrl?: string | null, coverImages?: string[] | null) => {

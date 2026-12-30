@@ -11,9 +11,15 @@ import { type NextRequest } from "next/server";
  * identificar o usuário/tenant (observe/enforce).
  */
 export function forwardAuthHeaders(request: NextRequest): Record<string, string> {
+  const headers: Record<string, string> = {};
   const header = request.headers.get("authorization");
-  if (header) return { Authorization: header };
-  const cookieToken = request.cookies.get("authToken")?.value;
-  if (cookieToken) return { Authorization: `Bearer ${cookieToken}` };
-  return {};
+  if (header) {
+    headers.Authorization = header;
+  } else {
+    const cookieToken = request.cookies.get("authToken")?.value;
+    if (cookieToken) headers.Authorization = `Bearer ${cookieToken}`;
+  }
+  const organizationId = request.headers.get("x-organization-id");
+  if (organizationId) headers["x-organization-id"] = organizationId;
+  return headers;
 }

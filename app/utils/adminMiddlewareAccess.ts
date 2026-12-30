@@ -36,7 +36,7 @@ export const ADMIN_ROUTE_ROLES: Record<string, string[]> = {
   "/admin/whatsapp": ["admin", "gerente", ...RECEPTION_ROLES, "atendente", "hostess"],
   "/admin/logs": ["admin", "gerente", ...RECEPTION_ROLES, "promoter", "promoter-list"],
   "/admin/relatorios-gerador": ["admin"],
-  "/admin/galeria": ["admin"],
+  "/admin/galeria": ["admin", "gerente", ...RECEPTION_ROLES, "promoter", "promoter-list"],
 };
 
 export function matchAdminRouteRoles(pathname: string): string[] | null {

@@ -2,11 +2,15 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
+import EventMediaPicker from "@/app/components/EventMediaPicker";
 import Modal from "../ui/Modal";
 import { MdSearch, MdUpload, MdDelete } from "react-icons/md";
-import { uploadImage as uploadImageToFirebase } from "@/app/services/uploadService";
 import { useAppContext } from "@/app/context/AppContext";
+import { useEntitlements } from "@/app/context/EntitlementsContext";
 import { filterEstablishmentsByUserScope } from "@/app/utils/establishmentAccessRules";
+import { isEstablishmentMediaEnabled, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from "@/app/utils/establishmentMedia";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
+import { readAuthToken } from "@/app/utils/readAuthToken";
 
 interface AddEventProps {
   isOpen: boolean;
@@ -23,6 +27,7 @@ interface Establishment {
 
 const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdded }) => {
   const { userEmail, role, myPermissions, isLoading: contextLoading } = useAppContext();
+  const { entitlements } = useEntitlements();
   const [idPlace, setIdPlace] = useState<number | null>(null);
   const [casaDoEvento, setCasaDoEvento] = useState("");
   const [nomeDoEvento, setNomeDoEvento] = useState("");
@@ -79,7 +84,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
 
   const fetchEstablishments = useCallback(async () => {
     setLoadingEstablishments(true);
-    const token = localStorage.getItem("authToken");
+    const token = readAuthToken();
     
     if (!token) {
       setError("Token não encontrado. Faça login novamente.");
@@ -89,9 +94,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
 
     try {
       const response = await fetch(`${API_URL}/api/places`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: mediaAuthHeaders(entitlements.organizationId),
       });
 
       if (!response.ok) {
@@ -128,7 +131,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
     } finally {
       setLoadingEstablishments(false);
     }
-  }, [API_URL, userEmail, role, myPermissions, contextLoading]);
+  }, [API_URL, userEmail, role, myPermissions, contextLoading, entitlements.organizationId]);
 
   // Carregar estabelecimentos quando o modal abrir
   useEffect(() => {
@@ -162,10 +165,14 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
     }
+
+    if (trimmed.startsWith('media/establishments/') || trimmed.includes('/')) {
+      return resolvePublicImageUrl(trimmed, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL });
+    }
     
     // Se é apenas um filename, construir URL do Cloudinary
     return `${BASE_IMAGE_URL}${trimmed}`;
-  }, []);
+  }, [API_URL]);
 
   // Função para buscar imagens da galeria
   const fetchGalleryImages = useCallback(async (): Promise<Array<{
@@ -180,7 +187,10 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
   }>> => {
     setGalleryLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/gallery/images`);
+      const response = await fetch(`${API_BASE_URL}/gallery/images`, {
+        headers: mediaAuthHeaders(entitlements.organizationId),
+        cache: "no-store",
+      });
       if (response.ok) {
         const data = await response.json();
         
@@ -216,18 +226,18 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
         setGalleryImages(processedImages);
         return processedImages;
       } else {
-        console.error('Erro ao buscar imagens da galeria');
-        setGalleryImages([]);
-        return [];
+        const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+        throw new Error(payload?.error || payload?.message || `Não foi possível listar a galeria (${response.status}).`);
       }
     } catch (error) {
       console.error('Erro ao buscar imagens da galeria:', error);
       setGalleryImages([]);
+      setError(error instanceof Error ? error.message : 'Erro ao buscar imagens da galeria.');
       return [];
     } finally {
       setGalleryLoading(false);
     }
-  }, [API_BASE_URL, getValidImageUrl]);
+  }, [API_BASE_URL, getValidImageUrl, entitlements.organizationId]);
 
   const pickPersistValue = useCallback((filename: string, fullUrl?: string | null) => {
     const f = String(filename || '').trim();
@@ -243,7 +253,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    fetchGalleryImages();
+    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   // Função para selecionar imagem da galeria
@@ -278,6 +288,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
       try {
         const response = await fetch(`${API_BASE_URL}/gallery/images/${encodeURIComponent(filename)}`, {
           method: 'DELETE',
+          headers: mediaAuthHeaders(entitlements.organizationId),
         });
 
         if (response.ok) {
@@ -291,7 +302,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
         alert('Erro ao deletar imagem. Tente novamente.');
       }
     },
-    [API_BASE_URL, fetchGalleryImages],
+    [API_BASE_URL, fetchGalleryImages, entitlements.organizationId],
   );
 
   const resetForm = () => {
@@ -348,10 +359,29 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
     }
   };
 
-  const uploadImage = async (file: File): Promise<{ url: string } | null> => {
+  const uploadImage = async (file: File): Promise<{ url: string; previewUrl?: string } | null> => {
     try {
-      const url = await uploadImageToFirebase(file, 'events');
-      return { url };
+      if (isEstablishmentMediaEnabled()) {
+        if (!idPlace) throw new Error('Selecione o estabelecimento antes de enviar a imagem.');
+        const uploaded = await uploadEventImageToCatalog({
+          file,
+          filename: file.name,
+          placeId: Number(idPlace),
+          source: 'place',
+          organizationId: entitlements.organizationId,
+        });
+        return { url: uploaded.storagePath, previewUrl: uploaded.previewUrl };
+      }
+      const uploaded = await uploadSharedImageViaApi({
+        file,
+        filename: file.name,
+        folder: 'events',
+        organizationId: entitlements.organizationId,
+        apiOrigin: API_URL,
+        type: 'event',
+      });
+      await fetchGalleryImages();
+      return { url: uploaded.persistValue, previewUrl: uploaded.previewUrl };
     } catch (error) {
       console.error("Erro ao enviar imagem:", error);
       setError(`Erro no upload da imagem: ${error instanceof Error ? error.message : 'Erro desconhecido.'}`);
@@ -364,7 +394,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
     setError(null);
     setIsLoading(true);
 
-    const token = localStorage.getItem("authToken");
+    const token = readAuthToken();
     if (!token) {
       setError("Token não encontrado. Faça login novamente.");
       setIsLoading(false);
@@ -384,7 +414,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
       }
       finalImagemEventoFilename = uploadResult.url;
       // Atualiza o preview imediatamente com a URL pública do Firebase Storage
-      setImagemEventoPreview(uploadResult.url);
+      setImagemEventoPreview(uploadResult.previewUrl || getValidImageUrl(uploadResult.url));
       setImagemEventoFilename(uploadResult.url);
     } else if (imagemEventoFilename) {
       // Se foi selecionada da galeria, usar o filename armazenado
@@ -401,7 +431,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
       }
       finalImagemComboFilename = uploadResult.url;
       // Atualiza o preview imediatamente com a URL pública do Firebase Storage
-      setImagemComboPreview(uploadResult.url);
+      setImagemComboPreview(uploadResult.previewUrl || getValidImageUrl(uploadResult.url));
       setImagemComboFilename(uploadResult.url);
     } else if (imagemComboFilename) {
       // Se foi selecionada da galeria, usar o filename armazenado
@@ -485,7 +515,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
+          ...mediaAuthHeaders(entitlements.organizationId),
         },
         body: JSON.stringify(eventData),
       });
@@ -743,6 +773,12 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
         overlayClassName="fixed inset-0 bg-black bg-opacity-50"
       >
         <div className="bg-white rounded-lg shadow-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
+            <div className="p-6 overflow-y-auto">
+              <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
+              <EventMediaPicker placeId={Number(idPlace)} onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)} />
+            </div>
+          ) : (<>
           <div className="p-6 border-b">
             <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -869,6 +905,7 @@ const AddEvent: React.FC<AddEventProps> = ({ isOpen, onRequestClose, onEventAdde
               </div>
             )}
           </div>
+          </>)}
         </div>
       </Modal>
     </Modal>

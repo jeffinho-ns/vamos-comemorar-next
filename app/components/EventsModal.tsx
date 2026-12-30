@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
+import { resolvePublicImageUrl } from '@/app/utils/publicImageUrl';
+import { authHeaders } from '@/app/utils/readAuthToken';
 import { 
   MdClose, 
   MdCalendarToday, 
@@ -78,11 +80,9 @@ export default function EventsModal({ isOpen, onClose }: EventsModalProps) {
 
   const fetchEvents = async () => {
     setLoading(true);
-    const token = localStorage.getItem("authToken");
-  
     try {
       const res = await fetch("https://api.agilizaiapp.com.br/api/events", {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeaders(),
       });
       const data = await res.json();
   
@@ -91,7 +91,7 @@ export default function EventsModal({ isOpen, onClose }: EventsModalProps) {
           try {
             const convidadosRes = await fetch(
               `https://api.agilizaiapp.com.br/api/convidados/${event.id}`,
-              { headers: { Authorization: `Bearer ${token}` } }
+              { headers: authHeaders() }
             );
             const convidados = await convidadosRes.json();
             
@@ -99,7 +99,7 @@ export default function EventsModal({ isOpen, onClose }: EventsModalProps) {
             try {
               const promotersRes = await fetch(
                 `https://api.agilizaiapp.com.br/api/promoter-eventos/${event.id}`,
-                { headers: { Authorization: `Bearer ${token}` } }
+                { headers: authHeaders() }
               );
               if (promotersRes.ok) {
                 const promotersData = await promotersRes.json();
@@ -194,10 +194,10 @@ export default function EventsModal({ isOpen, onClose }: EventsModalProps) {
 
   const getImageUrl = (event: Event): string => {
     if (event.imagem_do_evento_url) {
-      return event.imagem_do_evento_url;
+      return resolvePublicImageUrl(event.imagem_do_evento_url, { legacyBase: BASE_IMAGE_URL });
     }
     if (event.imagem_do_evento) {
-      return `${BASE_IMAGE_URL}${event.imagem_do_evento}`;
+      return resolvePublicImageUrl(event.imagem_do_evento, { legacyBase: BASE_IMAGE_URL });
     }
     return 'https://placehold.co/400x300?text=Sem+Imagem';
   };

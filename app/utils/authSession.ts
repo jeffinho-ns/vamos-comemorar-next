@@ -1,6 +1,7 @@
 import { canonicalSessionRole } from "./adminRole";
 import { isSuperAdminFromToken } from "./superAdminAccess";
 import { safeGetItem, safeRemoveItem } from "./safeStorage";
+import { setActiveOrganizationId } from "./activeOrganization";
 
 const AUTH_CHANGED_EVENT = "auth:changed";
 /** Cookies persistentes — evita perda de sessão em navegadores antigos ao fechar aba. */
@@ -32,6 +33,8 @@ export function clearAuthSession(options?: { notify?: boolean }) {
   for (const key of AUTH_COOKIE_KEYS) {
     document.cookie = `${key}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
   }
+
+  setActiveOrganizationId(null);
 
   if (options?.notify !== false) {
     notifyAuthChanged();

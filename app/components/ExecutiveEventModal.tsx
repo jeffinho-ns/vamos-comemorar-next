@@ -4,9 +4,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MdClose, MdSave, MdUpload, MdDelete, MdKeyboardArrowUp, MdKeyboardArrowDown } from 'react-icons/md';
 import Image from 'next/image';
+import EventMediaPicker from '@/app/components/EventMediaPicker';
 import { ExecutiveEvent, ExecutiveEventForm } from '@/app/types/executiveEvents';
 import { Establishment } from '@/app/hooks/useEstablishments';
-import { uploadImage } from '@/app/services/uploadService';
+import { useEntitlements } from '@/app/context/EntitlementsContext';
+import { isEstablishmentMediaEnabled, persistStoragePath, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from '@/app/utils/establishmentMedia';
+import { resolvePublicImageUrl } from '@/app/utils/publicImageUrl';
+import { readAuthToken } from '@/app/utils/readAuthToken';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.agilizaiapp.com.br';
 const BASE_IMAGE_URL = 'https://grupoideiaum.com.br/cardapio-agilizaiapp/';
@@ -39,6 +43,7 @@ export default function ExecutiveEventModal({
   event,
   establishments
 }: ExecutiveEventModalProps) {
+  const { entitlements } = useEntitlements();
   const [formData, setFormData] = useState<ExecutiveEventForm>({
     establishment_id: '',
     name: '',
@@ -98,9 +103,8 @@ export default function ExecutiveEventModal({
       // Buscar dados completos do evento
       const fetchEventDetails = async () => {
         try {
-          const token = localStorage.getItem('authToken');
           const response = await fetch(`${API_URL}/api/executive-events/${event.id}`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: mediaAuthHeaders(entitlements.organizationId),
           });
           
           if (response.ok) {
@@ -170,34 +174,12 @@ export default function ExecutiveEventModal({
         is_active: true
       });
     }
-  }, [isOpen, event]);
+  }, [isOpen, event, entitlements.organizationId]);
 
-  // Buscar categorias quando establishment_id mudar
-  useEffect(() => {
-    if (formData.establishment_id) {
-      fetchCategories(parseInt(formData.establishment_id));
-      fetchSubcategories(parseInt(formData.establishment_id));
-    } else {
-      setCategories([]);
-      setSubcategories([]);
-    }
-  }, [formData.establishment_id]);
-
-  // Buscar itens do evento quando estiver editando
-  useEffect(() => {
-    if (isOpen && event && event.id) {
-      fetchEventItems(event.id);
-    } else {
-      setEventItems([]);
-      setVisibleItemIds([]);
-    }
-  }, [isOpen, event]);
-
-  const fetchCategories = async (barId: number) => {
+  const fetchCategories = useCallback(async (barId: number) => {
     try {
-      const token = localStorage.getItem('authToken');
       const response = await fetch(`${API_URL}/api/cardapio/categories?barId=${barId}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: mediaAuthHeaders(entitlements.organizationId),
       });
       if (response.ok) {
         const data = await response.json();
@@ -206,13 +188,12 @@ export default function ExecutiveEventModal({
     } catch (error) {
       console.error('Erro ao buscar categorias:', error);
     }
-  };
+  }, [entitlements.organizationId]);
 
-  const fetchSubcategories = async (barId: number) => {
+  const fetchSubcategories = useCallback(async (barId: number) => {
     try {
-      const token = localStorage.getItem('authToken');
       const response = await fetch(`${API_URL}/api/cardapio/subcategories/bar/${barId}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: mediaAuthHeaders(entitlements.organizationId),
       });
       if (response.ok) {
         const data = await response.json();
@@ -221,14 +202,13 @@ export default function ExecutiveEventModal({
     } catch (error) {
       console.error('Erro ao buscar subcategorias:', error);
     }
-  };
+  }, [entitlements.organizationId]);
 
-  const fetchEventItems = async (eventId: number) => {
+  const fetchEventItems = useCallback(async (eventId: number) => {
     setLoadingItems(true);
     try {
-      const token = localStorage.getItem('authToken');
       const response = await fetch(`${API_URL}/api/executive-events/${eventId}/items`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: mediaAuthHeaders(entitlements.organizationId),
       });
       if (response.ok) {
         const data = await response.json();
@@ -249,7 +229,28 @@ export default function ExecutiveEventModal({
     } finally {
       setLoadingItems(false);
     }
-  };
+  }, [entitlements.organizationId]);
+
+  // Buscar categorias quando establishment_id mudar
+  useEffect(() => {
+    if (formData.establishment_id) {
+      fetchCategories(parseInt(formData.establishment_id));
+      fetchSubcategories(parseInt(formData.establishment_id));
+    } else {
+      setCategories([]);
+      setSubcategories([]);
+    }
+  }, [formData.establishment_id, fetchCategories, fetchSubcategories]);
+
+  // Buscar itens do evento quando estiver editando
+  useEffect(() => {
+    if (isOpen && event && event.id) {
+      fetchEventItems(event.id);
+    } else {
+      setEventItems([]);
+      setVisibleItemIds([]);
+    }
+  }, [isOpen, event, fetchEventItems]);
 
   const handleItemVisibilityToggle = (itemId: number) => {
     setVisibleItemIds(prev => {
@@ -269,8 +270,33 @@ export default function ExecutiveEventModal({
       setUploading(true);
 
       try {
-        const folder = type === 'logo' ? 'executive-events/logo' : 'executive-events/cover';
-        const url = await uploadImage(file, folder);
+        let url: string;
+        if (isEstablishmentMediaEnabled()) {
+          const matches = establishments.filter(e => String(e.id) === String(formData.establishment_id));
+          const source = matches.length === 1 ? matches[0].catalogSource : undefined;
+          if (source !== 'place' && source !== 'bar') {
+            throw new Error('Não foi possível identificar a origem do estabelecimento. Selecione uma casa com cadastro válido.');
+          }
+          const uploaded = await uploadEventImageToCatalog({
+            file,
+            filename: file.name,
+            placeId: Number(formData.establishment_id),
+            source,
+            organizationId: entitlements.organizationId,
+          });
+          url = persistStoragePath(uploaded.storagePath);
+        } else {
+          const folder = type === 'logo' ? 'executive-events/logo' : 'executive-events/cover';
+          const uploaded = await uploadSharedImageViaApi({
+            file,
+            filename: file.name,
+            folder,
+            organizationId: entitlements.organizationId,
+            apiOrigin: API_URL,
+            type: 'executive_event',
+          });
+          url = uploaded.persistValue;
+        }
         if (type === 'logo') {
           setFormData(prev => ({ ...prev, logo_url: url }));
         } else {
@@ -284,7 +310,7 @@ export default function ExecutiveEventModal({
         setUploading(false);
       }
     },
-    []
+    [establishments, formData.establishment_id, entitlements.organizationId]
   );
 
   const validateForm = (): boolean => {
@@ -314,7 +340,7 @@ export default function ExecutiveEventModal({
     setLoading(true);
 
     try {
-      const token = localStorage.getItem('authToken');
+      const token = readAuthToken();
       if (!token) {
         alert('Token de autenticação não encontrado. Faça login novamente.');
         setLoading(false);
@@ -348,7 +374,7 @@ export default function ExecutiveEventModal({
         method,
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
+          ...mediaAuthHeaders(entitlements.organizationId),
         },
         body: JSON.stringify(payload),
       });
@@ -422,33 +448,39 @@ export default function ExecutiveEventModal({
     if (filename.startsWith('http://') || filename.startsWith('https://')) {
       return filename;
     }
+    if (filename.startsWith('media/establishments/') || filename.includes('/')) {
+      return resolvePublicImageUrl(filename, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL });
+    }
     return `${BASE_IMAGE_URL}${filename}`;
   };
 
   const fetchGalleryImages = useCallback(async () => {
     setGalleryLoading(true);
     try {
-      const token = localStorage.getItem('authToken');
-      const response = await fetch(`${API_URL}/api/cardapio/gallery/images`);
+      const response = await fetch(`${API_URL}/api/cardapio/gallery/images`, {
+        headers: mediaAuthHeaders(entitlements.organizationId),
+        cache: 'no-store',
+      });
       if (response.ok) {
         const data = await response.json();
         setGalleryImages(data.images || []);
       } else {
-        console.error('Erro ao buscar imagens da galeria');
-        setGalleryImages([]);
+        const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+        throw new Error(payload?.error || payload?.message || `Não foi possível listar a galeria (${response.status}).`);
       }
     } catch (error) {
       console.error('Erro ao buscar imagens da galeria:', error);
       setGalleryImages([]);
+      alert(error instanceof Error ? error.message : 'Erro ao buscar imagens da galeria.');
     } finally {
       setGalleryLoading(false);
     }
-  }, []);
+  }, [entitlements.organizationId]);
 
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    fetchGalleryImages();
+    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   const pickPersistValue = useCallback((filename: string, fullUrl?: string | null) => {
@@ -477,10 +509,9 @@ export default function ExecutiveEventModal({
     if (!confirm('Tem certeza que deseja deletar esta imagem?')) return;
     
     try {
-      const token = localStorage.getItem('authToken');
       const response = await fetch(`${API_URL}/api/cardapio/gallery/images/${encodeURIComponent(filename)}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: mediaAuthHeaders(entitlements.organizationId),
       });
       
       if (response.ok) {
@@ -492,7 +523,7 @@ export default function ExecutiveEventModal({
       console.error('Erro ao deletar imagem:', err);
       alert('Erro ao deletar imagem');
     }
-  }, [fetchGalleryImages]);
+  }, [fetchGalleryImages, entitlements.organizationId]);
 
   // Funções para ordenação
   const openOrderingModal = useCallback(() => {
@@ -971,6 +1002,18 @@ export default function ExecutiveEventModal({
                 </div>
               </div>
               
+              {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
+                <div className="p-6 bg-white text-gray-900">
+                  {(() => {
+                    const matches = establishments.filter(e => String(e.id) === String(formData.establishment_id));
+                    const source = matches.length === 1 ? matches[0].catalogSource : undefined;
+                    return source === 'place' || source === 'bar' ? (
+                      <EventMediaPicker placeId={Number(formData.establishment_id)} source={source}
+                        onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)} />
+                    ) : <p role="alert">Não foi possível identificar a origem do estabelecimento. Selecione uma casa com cadastro válido.</p>;
+                  })()}
+                </div>
+              ) : (
               <div className="p-6">
                 <div className="mb-4 flex items-center gap-2">
                   <input
@@ -1059,6 +1102,7 @@ export default function ExecutiveEventModal({
                   </div>
                 )}
               </div>
+              )}
             </motion.div>
           </motion.div>
         )}

@@ -13,6 +13,8 @@ import { getApiUrl } from "../config/api";
 import { operationalApiBase } from "../utils/localOperationalApi";
 import { canonicalSessionRole } from "../utils/adminRole";
 import { AUTH_CHANGED_EVENT, ensureAuthSessionFromStorage } from "../utils/authSession";
+import { ORGANIZATION_CHANGED_EVENT } from "../utils/activeOrganization";
+import { authHeaders } from "../utils/readAuthToken";
 import { safeGetItem } from "../utils/safeStorage";
 import {
   filterEstablishmentListForUser,
@@ -216,7 +218,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const loadAll = useCallback(async (force = false) => {
     if (!USE_GLOBAL_CONTEXT) return;
-    if (inFlightRef.current) return inFlightRef.current;
+    if (inFlightRef.current) {
+      await inFlightRef.current;
+      if (!force) return;
+    }
     if (hasFetchedRef.current && !force) return;
     const run = (async () => {
       const isFirstLoad = !hasFetchedRef.current;
@@ -249,7 +254,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       const apiUrl = operationalApiBase(resolvedToken) || getApiUrl();
-      const headers = { Authorization: `Bearer ${resolvedToken}` };
+      const headers = authHeaders();
 
       const [userRes, permissionsRes, barsRes, placesRes] = await Promise.allSettled([
         fetchWithTimeout(`${apiUrl}/api/users/me`, { headers }),
@@ -372,10 +377,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, handleAuthChanged);
     window.addEventListener("storage", handleAuthChanged);
 
     return () => {
       window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, handleAuthChanged);
       window.removeEventListener("storage", handleAuthChanged);
     };
   }, [loadAll]);

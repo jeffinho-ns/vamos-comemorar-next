@@ -18,6 +18,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { formatDateBR } from '@/lib/dateUtils';
 import Link from 'next/link';
 import { getConfiguredWindows, getHighlineTimeWindows, WeeklyOperatingSetting, DateOperatingOverride } from '@/app/utils/reservationOperatingHours';
+import { resolvePlaceLogoUrl } from '@/app/utils/publicImageUrl';
 import { useAppContext } from '@/app/context/AppContext';
 import { useEntitlements } from '@/app/context/EntitlementsContext';
 import { filterEstablishmentListForUser } from '@/app/utils/establishmentAccessRules';
@@ -266,7 +267,7 @@ export default function ReservationForm() {
               return {
                 id: place.id,
                 name,
-                logo: place.logo ? `https://api.agilizaiapp.com.br/uploads/${place.logo}` : "/images/default-logo.png",
+                logo: resolvePlaceLogoUrl(place.logo),
                 address: place.street ? `${place.street}, ${place.number || ''}`.trim() : "Endereço não informado",
                 phone: place.phone || fallbackPhone,
                 email: place.email || "contato@estabelecimento.com.br"
@@ -280,7 +281,7 @@ export default function ReservationForm() {
               return {
                 id: place.id,
                 name,
-                logo: place.logo ? `https://api.agilizaiapp.com.br/uploads/${place.logo}` : "/images/default-logo.png",
+                logo: resolvePlaceLogoUrl(place.logo),
                 address: place.street ? `${place.street}, ${place.number || ''}`.trim() : "Endereço não informado",
                 phone: place.phone || fallbackPhone,
                 email: place.email || "contato@estabelecimento.com.br"

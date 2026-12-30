@@ -1,3 +1,5 @@
+import { getPublicApiUrl } from '../../lib/publicApiUrl';
+
 const PLACEHOLDER_IMAGE_URL = '/placeholder-cardapio.svg';
 
 const imageUrlIndex = new Map<string, string>();
@@ -122,7 +124,23 @@ export function expandCardapioObjectPath(basename: string): string {
   return `cardapio/items/${clean}`;
 }
 
+function defaultCardapioApiBaseUrl(): string {
+  return `${getPublicApiUrl()}/api/cardapio`;
+}
+
+function ensureCardapioApiBaseUrl(apiBaseUrl?: string | null) {
+  const next = String(apiBaseUrl || '').trim();
+  if (next) {
+    lastCardapioApiBaseUrl = next.replace(/\/+$/, '');
+    return;
+  }
+  if (!lastCardapioApiBaseUrl) {
+    lastCardapioApiBaseUrl = defaultCardapioApiBaseUrl();
+  }
+}
+
 function buildPublicProxyUrl(reference: string, variant: CardapioImageVariant): string | null {
+  ensureCardapioApiBaseUrl();
   if (!lastCardapioApiBaseUrl) return null;
   const origin = lastCardapioApiBaseUrl.replace(/\/api\/cardapio\/?$/i, '');
   const key = extractImageStorageKey(reference) || normalizeKey(reference);
@@ -227,6 +245,7 @@ export function resolveCardapioImageUrl(
   value?: string | null,
   variant: CardapioImageVariant = 'full',
 ): string {
+  ensureCardapioApiBaseUrl();
   hydrateIndexFromCache();
   if (!value || typeof value !== 'string') return PLACEHOLDER_IMAGE_URL;
 
@@ -309,11 +328,13 @@ export function resolveCardapioImageUrl(
 }
 
 export async function warmCardapioImageIndex(apiBaseUrl: string) {
-  lastCardapioApiBaseUrl = apiBaseUrl;
+  ensureCardapioApiBaseUrl(apiBaseUrl);
   hydrateIndexFromCache();
+  const base = lastCardapioApiBaseUrl || apiBaseUrl;
   if (warmPromise) return warmPromise;
   warmPromise = (async () => {
-    const res = await fetch(`${apiBaseUrl}/gallery/images?limit=2000`).catch(() => null);
+    // Páginas públicas não enviam token neste aquecimento de índice.
+    const res = await fetch(`${base}/gallery/images?limit=2000`, { cache: 'no-store' }).catch(() => null);
     if (!res || !res.ok) return;
     const data = await res.json();
     const images = Array.isArray(data?.data)
@@ -333,10 +354,17 @@ export async function warmCardapioImageIndex(apiBaseUrl: string) {
       }
     }
     persistIndexToCache();
-  })().finally(() => {
+  })().catch(() => undefined).finally(() => {
     warmPromise = null;
   });
   return warmPromise;
+}
+
+export function resetCardapioImageResolverForTests() {
+  imageUrlIndex.clear();
+  lastCardapioApiBaseUrl = null;
+  warmPromise = null;
+  cacheHydrated = false;
 }
 
 /** Usa URL já resolvida pela API; só re-resolve filename/Cloudinary legado. */

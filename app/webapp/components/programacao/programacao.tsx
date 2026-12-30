@@ -3,6 +3,7 @@ import Image from "next/image";
 import styles from "./programacao.module.scss";
 import { MdAccessTime } from "react-icons/md";
 import Link from "next/link";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 
 // Interface para o tipo de dados do evento
 interface EventData {
@@ -64,7 +65,7 @@ const Programacao = () => {
             <Link key={event.id} href="/webapp/reservas">
               <div onClick={() => handleEventClick(event)}>
                 <EventCard
-                  img={`${BASE_IMAGE_URL}${event.imagem_do_evento}`}
+                  img={resolvePublicImageUrl(event.imagem_do_evento, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined })}
                   title={event.nome_do_evento}
                   date={new Date(event.data_do_evento).toLocaleDateString("pt-BR")}
                   time={event.hora_do_evento}

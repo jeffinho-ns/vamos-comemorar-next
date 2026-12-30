@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import AdminSaasGuard from "@/app/components/AdminSaasGuard";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
+import { authHeaders } from "@/app/utils/readAuthToken";
+import { ORGANIZATION_CHANGED_EVENT } from "@/app/utils/activeOrganization";
 import { useSaasAccess } from "@/app/hooks/useSaasAccess";
 import { MdAdd, MdCalendarViewMonth, MdList, MdCalendarToday, MdLocationOn, MdAccessTime, MdPeople, MdEvent, MdTableBar, MdStar, MdPerson, MdMusicNote, MdAttachMoney, MdInfo, MdCheckCircle } from "react-icons/md";
 
@@ -55,11 +58,9 @@ export default function Eventos() {
   const [selectedDate, setSelectedDate] = useState<string>("");
 
   const fetchEvents = async () => {
-    const token = localStorage.getItem("authToken");
-  
     try {
       const res = await fetch("https://api.agilizaiapp.com.br/api/events", {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeaders(),
       });
       const data = await res.json();
   
@@ -70,7 +71,7 @@ export default function Eventos() {
             // Buscar convidados
             const convidadosRes = await fetch(
               `https://api.agilizaiapp.com.br/api/convidados/${event.id}`,
-              { headers: { Authorization: `Bearer ${token}` } }
+              { headers: authHeaders() }
             );
             const convidados = await convidadosRes.json();
             
@@ -79,7 +80,7 @@ export default function Eventos() {
             try {
               const promotersRes = await fetch(
                 `https://api.agilizaiapp.com.br/api/promoter-eventos/${event.id}`,
-                { headers: { Authorization: `Bearer ${token}` } }
+                { headers: authHeaders() }
               );
               if (promotersRes.ok) {
                 const promotersData = await promotersRes.json();
@@ -110,6 +111,11 @@ export default function Eventos() {
 
   useEffect(() => {
     fetchEvents();
+    const onOrganizationChanged = () => {
+      void fetchEvents();
+    };
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
   }, []);
 
   const filteredEvents = events.filter((event) => {
@@ -155,10 +161,10 @@ export default function Eventos() {
 
   const getImageUrl = (event: Event): string => {
     if (event.imagem_do_evento_url) {
-      return event.imagem_do_evento_url;
+      return resolvePublicImageUrl(event.imagem_do_evento_url, { legacyBase: BASE_IMAGE_URL });
     }
     if (event.imagem_do_evento) {
-      return `${BASE_IMAGE_URL}${event.imagem_do_evento}`;
+      return resolvePublicImageUrl(event.imagem_do_evento, { legacyBase: BASE_IMAGE_URL });
     }
     return 'https://placehold.co/400x300?text=Sem+Imagem';
   };

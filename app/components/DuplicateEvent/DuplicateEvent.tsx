@@ -3,9 +3,13 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { EventData } from "../../types/types";
 import Image from "next/image";
+import EventMediaPicker from "@/app/components/EventMediaPicker";
 import Modal from "../ui/Modal";
 import { MdSearch, MdUpload, MdDelete } from "react-icons/md";
-import { uploadImage as uploadImageToFirebase } from "@/app/services/uploadService";
+import { useEntitlements } from "@/app/context/EntitlementsContext";
+import { isEstablishmentMediaEnabled, uploadEventImageToCatalog, uploadSharedImageViaApi, mediaAuthHeaders, previewUrlFromStoragePath } from "@/app/utils/establishmentMedia";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
+import { readAuthToken } from "@/app/utils/readAuthToken";
 
 // Adicione a URL base do seu servidor de imagens
 const BASE_IMAGE_URL = 'https://grupoideiaum.com.br/cardapio-agilizaiapp/';
@@ -18,6 +22,7 @@ interface DuplicateEventProps {
 }
 
 const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose, event, onEventDuplicated }) => {
+  const { entitlements } = useEntitlements();
   const [casaDoEvento, setCasaDoEvento] = useState("");
   const [nomeDoEvento, setNomeDoEvento] = useState("");
   const [dataDoEvento, setDataDoEvento] = useState("");
@@ -79,8 +84,8 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
     if (filename.startsWith('http://') || filename.startsWith('https://')) {
       return filename;
     }
-    return `${BASE_IMAGE_URL}${filename}`;
-  }, []);
+    return resolvePublicImageUrl(filename, { placeholder: '', legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined });
+  }, [API_URL]);
 
   // Função auxiliar para montar a URL completa da imagem
   const getImageUrl = useCallback((imageValue: string | null | undefined, imageUrl?: string | null): string => {
@@ -100,9 +105,13 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
     }
+
+    if (trimmed.startsWith('media/establishments/') || trimmed.includes('/')) {
+      return resolvePublicImageUrl(trimmed, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined });
+    }
     
     return `${BASE_IMAGE_URL}${trimmed}`;
-  }, []);
+  }, [API_URL]);
 
   useEffect(() => {
     if (event) {
@@ -150,12 +159,9 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
   // Função para buscar atrações do evento original
   const fetchAtracoes = async (eventoId: number) => {
     try {
-      const token = localStorage.getItem("authToken");
       // Buscar atrações através do endpoint de check-ins que retorna as atrações
       const response = await fetch(`${API_URL}/api/v1/eventos/${eventoId}/checkins`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: mediaAuthHeaders(entitlements.organizationId),
       });
       
       if (response.ok) {
@@ -184,31 +190,34 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
     if (!API_BASE_URL) return [];
     setGalleryLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/gallery/images`);
+      const response = await fetch(`${API_BASE_URL}/gallery/images`, {
+        headers: mediaAuthHeaders(entitlements.organizationId),
+        cache: 'no-store',
+      });
       if (response.ok) {
         const data = await response.json();
         const images = data.images || [];
         setGalleryImages(images);
         return images;
       } else {
-        console.error('Erro ao buscar imagens da galeria');
-        setGalleryImages([]);
-        return [];
+        const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+        throw new Error(payload?.error || payload?.message || `Não foi possível listar a galeria (${response.status}).`);
       }
     } catch (error) {
       console.error('Erro ao buscar imagens da galeria:', error);
       setGalleryImages([]);
+      setError(error instanceof Error ? error.message : 'Erro ao buscar imagens da galeria.');
       return [];
     } finally {
       setGalleryLoading(false);
     }
-  }, [API_BASE_URL]);
+  }, [API_BASE_URL, entitlements.organizationId]);
 
   // Função para abrir galeria de imagens
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    fetchGalleryImages();
+    if (process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED !== 'true') fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   const pickPersistValue = useCallback((filename: string, fullUrl?: string | null) => {
@@ -252,6 +261,7 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
       try {
         const response = await fetch(`${API_BASE_URL}/gallery/images/${encodeURIComponent(filename)}`, {
           method: 'DELETE',
+          headers: mediaAuthHeaders(entitlements.organizationId),
         });
 
         if (response.ok) {
@@ -265,13 +275,35 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
         alert('Erro ao deletar imagem. Tente novamente.');
       }
     },
-    [API_BASE_URL, fetchGalleryImages],
+    [API_BASE_URL, fetchGalleryImages, entitlements.organizationId],
   );
 
-  const uploadImage = async (file: File): Promise<{ url: string } | null> => {
+  const uploadImage = async (file: File): Promise<{ url: string; previewUrl?: string } | null> => {
     try {
-      const url = await uploadImageToFirebase(file, 'events');
-      return { url };
+      if (isEstablishmentMediaEnabled()) {
+        const placeId = Number(event?.id_place);
+        if (!Number.isSafeInteger(placeId) || placeId <= 0) {
+          throw new Error('Estabelecimento do evento inválido para o acervo.');
+        }
+        const uploaded = await uploadEventImageToCatalog({
+          file,
+          filename: file.name,
+          placeId,
+          source: 'place',
+          organizationId: entitlements.organizationId,
+        });
+        return { url: uploaded.storagePath, previewUrl: uploaded.previewUrl };
+      }
+      const uploaded = await uploadSharedImageViaApi({
+        file,
+        filename: file.name,
+        folder: 'events',
+        organizationId: entitlements.organizationId,
+        apiOrigin: API_URL,
+        type: 'event',
+      });
+      await fetchGalleryImages();
+      return { url: uploaded.persistValue, previewUrl: uploaded.previewUrl };
     } catch (error) {
       console.error("Erro ao enviar imagem:", error);
       setError(`Erro no upload da imagem: ${error instanceof Error ? error.message : 'Erro desconhecido.'}`);
@@ -285,7 +317,7 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
     setIsLoading(true);
     setError(null);
 
-    const token = localStorage.getItem("authToken");
+    const token = readAuthToken();
     if (!token) {
       setError("Token não encontrado. Faça login novamente.");
       setIsLoading(false);
@@ -317,7 +349,7 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
         return;
       }
       finalImagemEventoFilename = uploadResult.url;
-      setImagemEventoPreview(uploadResult.url);
+      setImagemEventoPreview(uploadResult.previewUrl || getValidImageUrl(uploadResult.url));
       setImagemEventoFilename(uploadResult.url);
     } else if (imagemEventoFilename) {
       finalImagemEventoFilename = imagemEventoFilename;
@@ -331,7 +363,7 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
         return;
       }
       finalImagemComboFilename = uploadResult.url;
-      setImagemComboPreview(uploadResult.url);
+      setImagemComboPreview(uploadResult.previewUrl || getValidImageUrl(uploadResult.url));
       setImagemComboFilename(uploadResult.url);
     } else if (imagemComboFilename) {
       finalImagemComboFilename = imagemComboFilename;
@@ -373,7 +405,7 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
+          ...mediaAuthHeaders(entitlements.organizationId),
         },
         body: JSON.stringify(eventData),
       });
@@ -545,6 +577,12 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
         overlayClassName="fixed inset-0 bg-black bg-opacity-50"
       >
         <div className="bg-white rounded-lg shadow-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          {process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' ? (
+            <div className="p-6 overflow-y-auto">
+              <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
+              <EventMediaPicker placeId={Number(event.id_place)} onSelect={(storagePath, previewUrl) => handleSelectGalleryImage(storagePath, previewUrl, previewUrl)} />
+            </div>
+          ) : (<>
           <div className="p-6 border-b">
             <h2 className="text-2xl font-bold mb-4">Galeria de Imagens</h2>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -653,6 +691,7 @@ const DuplicateEvent: React.FC<DuplicateEventProps> = ({ isOpen, onRequestClose,
               </div>
             )}
           </div>
+          </>)}
         </div>
       </Modal>
     </Modal>

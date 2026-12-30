@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Gate from '@/app/components/Gate';
+import EstablishmentMediaPicker from '@/app/components/EstablishmentMediaPicker';
 import { motion, AnimatePresence } from 'framer-motion';
 import Image from 'next/image';
 import {
@@ -26,13 +27,22 @@ import {
   MdKeyboardArrowUp,
 } from 'react-icons/md';
 import { useSaasAccess } from '../../hooks/useSaasAccess';
+import { useEntitlements } from '../../context/EntitlementsContext';
+import {
+  isEstablishmentMediaEnabled,
+  persistStoragePath,
+  resolveCanonicalEstablishmentId,
+  uploadEstablishmentAsset,
+  mediaAuthHeaders,
+  previewUrlFromStoragePath,
+  uploadSharedImageViaApi,
+} from '@/app/utils/establishmentMedia';
 import ImageCropModal from '../../components/ImageCropModal';
 import MenuPauseScheduleModal, {
   type MenuPauseApplyMode,
   type PauseWindowDraft,
 } from '../../components/MenuPauseScheduleModal';
 import { useRouter } from 'next/navigation';
-import { uploadImage as uploadImageToFirebase } from '@/app/services/uploadService';
 import { filterEstablishmentListForUser } from '@/app/utils/establishmentAccessRules';
 import { establishmentAllowsModule } from '@/app/utils/establishmentModuleAccess';
 import { toCardapioBarIds } from '@/app/config/cardapioBarResolver';
@@ -831,8 +841,12 @@ const getValidImageUrl = (filename?: string | null): string => {
     }
   }
 
-  // Não conseguimos resolver: não construa URL do Cloudinary (evita 404); use placeholder.
-  return PLACEHOLDER_IMAGE_URL;
+  if (trimmed.startsWith('media/establishments/') || trimmed.includes('/')) {
+    return previewUrlFromStoragePath(trimmed);
+  }
+
+  // Basename legado: proxy /public/images/cardapio/items/...
+  return previewUrlFromStoragePath(`cardapio/items/${trimmed}`);
 };
 
 const resolveBarCoverImage = (bar: { coverImageUrl?: string; coverImages?: string[] }) => {
@@ -866,7 +880,9 @@ export default function CardapioAdminPage() {
     userEmail,
     myEstablishmentPermissions,
     canAccessCardapio,
+    canEditCardapio,
   } = useSaasAccess();
+  const { entitlements } = useEntitlements();
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<'bars' | 'categories' | 'items' | 'settings'>('bars');
@@ -874,6 +890,8 @@ export default function CardapioAdminPage() {
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showItemModal, setShowItemModal] = useState(false);
   const [showImageGalleryModal, setShowImageGalleryModal] = useState(false);
+  const [mediaHouse, setMediaHouse] = useState<{ barId: number; id: number } | null>(null);
+  const [mediaHouseError, setMediaHouseError] = useState('');
   const [showTrashModal, setShowTrashModal] = useState(false);
   const [showImageEditorModal, setShowImageEditorModal] = useState(false);
   const [showCropModal, setShowCropModal] = useState(false);
@@ -1546,7 +1564,10 @@ export default function CardapioAdminPage() {
     let cancelled = false;
     const run = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/gallery/images?limit=80`);
+        const res = await fetch(`${API_BASE_URL}/gallery/images?limit=80`, {
+          headers: mediaAuthHeaders(entitlements.organizationId),
+          cache: 'no-store',
+        });
         if (!res.ok || cancelled) return;
         const data = await res.json();
         const images = Array.isArray(data?.images) ? data.images : [];
@@ -1570,7 +1591,7 @@ export default function CardapioAdminPage() {
       cancelled = true;
       window.clearTimeout(timerId);
     };
-  }, []);
+  }, [entitlements.organizationId]);
 
   const formatPrice = useCallback((price: number, isPriceOnRequest?: boolean) => {
     const normalizedPrice = Number(price);
@@ -1978,7 +1999,7 @@ export default function CardapioAdminPage() {
         if (trimmed.includes('res.cloudinary.com') || trimmed.includes('cloudinary.com')) {
           return trimmed.split('?')[0]?.split('/').pop()?.trim() || '';
         }
-        return trimmed;
+        return persistStoragePath(trimmed) || trimmed;
       };
 
       const normalizedCoverImages = Array.isArray(barForm.coverImages)
@@ -2537,7 +2558,7 @@ export default function CardapioAdminPage() {
   const fetchTrashItems = useCallback(async () => {
     setTrashLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/items/trash`);
+      const response = await fetch(`${API_BASE_URL}/items/trash`, { headers: authHeaders() });
       if (response.ok) {
         const data = await response.json();
         setTrashItems(data.items || []);
@@ -2627,7 +2648,14 @@ export default function CardapioAdminPage() {
   const fetchGalleryImages = useCallback(async () => {
     setGalleryLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/gallery/images?limit=2000`);
+      const response = await fetch(`${API_BASE_URL}/gallery/images?limit=2000`, {
+        headers: mediaAuthHeaders(entitlements.organizationId),
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+        throw new Error(payload?.error || payload?.message || `Não foi possível listar a galeria (${response.status}).`);
+      }
       if (response.ok) {
         const data = await response.json();
         console.log('📊 Galeria atualizada:', { total: data.total, images: data.images?.length });
@@ -2666,10 +2694,11 @@ export default function CardapioAdminPage() {
     } catch (error) {
       console.error('Erro ao buscar imagens da galeria:', error);
       setGalleryImages([]);
+      alert(error instanceof Error ? error.message : 'Erro ao buscar imagens da galeria.');
     } finally {
       setGalleryLoading(false);
     }
-  }, []);
+  }, [entitlements.organizationId]);
 
   // Persiste logo/capa no banco assim que o upload termina (bar já existente),
   // para a página pública /cardapio/[slug] refletir sem depender só do "Salvar".
@@ -2683,8 +2712,8 @@ export default function CardapioAdminPage() {
       ad_images?: AdSlide[];
     }) => {
       if (!editingBar?.id) return;
-      const headers = authHeaders();
-      if (!('Authorization' in headers)) {
+      const headers = mediaAuthHeaders(entitlements.organizationId);
+      if (!('Authorization' in (headers as Record<string, string>))) {
         alert(
           'Imagem carregada no formulário, mas não foi possível publicar sem login. Faça login e clique em Salvar estabelecimento.',
         );
@@ -2758,7 +2787,7 @@ export default function CardapioAdminPage() {
 
       await fetchData();
     },
-    [editingBar, barForm, fetchData],
+    [editingBar, barForm, fetchData, entitlements.organizationId],
   );
 
   // Função para fazer upload da imagem após o crop
@@ -2776,8 +2805,38 @@ export default function CardapioAdminPage() {
         const folder =
           field === 'imageUrl' ? 'cardapio/items' : 'cardapio/bars';
 
-        const imageValue = await uploadImageToFirebase(file, folder);
-        console.log('✅ Upload concluído (Firebase Storage):', { imageValue, field, folder });
+        const catalogFields = ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'];
+        let imageValue: string;
+        if (isEstablishmentMediaEnabled() && catalogFields.includes(field)) {
+          const barId = Number(field === 'imageUrl' ? itemForm.barId : editingBar?.id);
+          const establishmentId = await resolveCanonicalEstablishmentId({
+            kind: 'bar',
+            id: barId,
+            module: 'cardapio',
+            organizationId: entitlements.organizationId,
+          });
+          const asset = await uploadEstablishmentAsset({
+            establishmentId,
+            module: 'cardapio',
+            blob: file,
+            filename: file.name,
+            organizationId: entitlements.organizationId,
+          });
+          imageValue = persistStoragePath(asset.storage_path);
+          console.log('✅ Upload concluído (catálogo da casa):', { imageValue, field, establishmentId });
+        } else {
+          const uploaded = await uploadSharedImageViaApi({
+            file,
+            filename: file.name,
+            folder,
+            organizationId: entitlements.organizationId,
+            apiOrigin: API_BASE_URL.replace(/\/api\/cardapio\/?$/i, ''),
+            type: field === 'imageUrl' ? 'item' : 'bar',
+          });
+          imageValue = uploaded.persistValue;
+          indexImageUrl(uploaded.filename, uploaded.previewUrl);
+          console.log('✅ Upload concluído (API autenticada):', { imageValue, field, folder });
+        }
           
           // Se o upload foi feito através da galeria, atualizar a galeria primeiro
           // Verificar se o campo corresponde ao campo da galeria (mesmo que o modal esteja fechado temporariamente)
@@ -2908,6 +2967,9 @@ export default function CardapioAdminPage() {
           } else if (!isGalleryUpload && field === 'imageUrl') {
             alert('Imagem carregada com sucesso!');
           }
+          if (!(isEstablishmentMediaEnabled() && catalogFields.includes(field))) {
+            await fetchGalleryImages();
+          }
       } catch (error) {
         console.error('❌ Erro no upload:', error);
 
@@ -2924,7 +2986,7 @@ export default function CardapioAdminPage() {
         throw error; // Re-throw para que o handleCropComplete possa tratar
       }
     },
-    [imageGalleryField, editingBar, persistBarMediaPatch, barForm],
+    [imageGalleryField, editingBar, persistBarMediaPatch, barForm, itemForm.barId, entitlements.organizationId, fetchGalleryImages],
   );
 
   // Handler quando o crop for completado
@@ -2942,6 +3004,7 @@ export default function CardapioAdminPage() {
         // Erro já foi tratado em uploadCroppedImage
         console.error('Erro no handleCropComplete:', error);
         // Não limpar o estado para permitir que o usuário tente novamente
+        throw error;
       }
     },
     [cropImageField, cropImageSrc, uploadCroppedImage],
@@ -3009,22 +3072,43 @@ export default function CardapioAdminPage() {
     }));
   };
 
+  const scopedItemGallery = process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(imageGalleryField);
+  const mediaBarId = Number(imageGalleryField === 'imageUrl' ? itemForm.barId : editingBar?.id);
+  useEffect(() => {
+    setMediaHouse(null);
+    setMediaHouseError('');
+    if (!showImageGalleryModal || !scopedItemGallery) return;
+    if (!Number.isSafeInteger(mediaBarId) || mediaBarId <= 0) {
+      setMediaHouseError('Selecione o estabelecimento do item ou salve o novo estabelecimento antes de abrir a galeria.');
+      return;
+    }
+    const controller = new AbortController();
+    resolveCanonicalEstablishmentId({
+      kind: 'bar',
+      id: mediaBarId,
+      module: 'cardapio',
+      organizationId: entitlements.organizationId,
+      signal: controller.signal,
+    }).then((id) => {
+      if (!controller.signal.aborted) setMediaHouse({ barId: mediaBarId, id });
+    }).catch(error => {
+      if (!controller.signal.aborted) setMediaHouseError(error instanceof Error ? error.message : 'Erro ao abrir galeria.');
+    });
+    return () => controller.abort();
+  }, [showImageGalleryModal, scopedItemGallery, mediaBarId, entitlements.organizationId]);
+
   // Função para abrir galeria de imagens
   const openImageGallery = useCallback((field: string) => {
     setImageGalleryField(field);
     setShowImageGalleryModal(true);
-    fetchGalleryImages();
+    if (!(process.env.NEXT_PUBLIC_ESTABLISHMENT_MEDIA_ENABLED === 'true' && ['imageUrl', 'logoUrl', 'coverImageUrl', 'coverImages', 'popupImageUrl', 'partner_logos', 'ad_images'].includes(field))) fetchGalleryImages();
   }, [fetchGalleryImages]);
 
   // Função para selecionar imagem da galeria
   const handleSelectGalleryImage = useCallback((filename: string, fullUrl?: string | null) => {
     // Persistir SEMPRE o filename/objectPath quando disponível (estável e independente de cache/CDN).
     // Só persistir URL quando o "filename" já for URL completa (legado).
-    const f = String(filename || '').trim();
-    const imageValue =
-      f && !f.startsWith('http://') && !f.startsWith('https://')
-        ? f
-        : (String(fullUrl || '').trim() || f);
+    const imageValue = persistStoragePath(filename, fullUrl) || String(filename || fullUrl || '').trim();
     
     console.log('🖼️ Selecionando imagem da galeria:', { 
       filename, 
@@ -3085,6 +3169,7 @@ export default function CardapioAdminPage() {
       try {
         const response = await fetch(`${API_BASE_URL}/gallery/images/${encodeURIComponent(filename)}`, {
           method: 'DELETE',
+          headers: mediaAuthHeaders(entitlements.organizationId),
         });
 
         if (response.ok) {
@@ -3101,7 +3186,7 @@ export default function CardapioAdminPage() {
         alert('Erro ao deletar imagem. Tente novamente.');
       }
     },
-    [fetchGalleryImages],
+    [fetchGalleryImages, entitlements.organizationId],
   );
 
   const selectImageFile = useCallback(
@@ -3353,7 +3438,7 @@ export default function CardapioAdminPage() {
     try {
       const res = await fetch(`${API_BASE_URL}/pause-schedules/clear-for-items`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ itemIds: selectedItems }),
       });
       const data = await res.json().catch(() => ({}));
@@ -3397,7 +3482,7 @@ export default function CardapioAdminPage() {
     }) => {
       const res = await fetch(`${API_BASE_URL}/pause-schedules/apply`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           mode,
           itemIds: selectedItems,
@@ -6308,6 +6393,12 @@ export default function CardapioAdminPage() {
           }}
           title="Galeria de Imagens"
         >
+          {scopedItemGallery ? (
+            mediaHouseError ? <p role="alert" className="text-red-700">{mediaHouseError}</p> :
+            mediaHouse?.barId === mediaBarId ? <EstablishmentMediaPicker establishmentId={mediaHouse.id} canUpload={canEditCardapio} selectUploaded
+              onSelect={(asset, url) => handleSelectGalleryImage(persistStoragePath(asset.storage_path), url)} /> :
+            <p role="status">Validando estabelecimento...</p>
+          ) : (
           <div className="space-y-4">
             {/* Header com busca e ações */}
             <div className="flex flex-col sm:flex-row gap-3">
@@ -6473,6 +6564,7 @@ export default function CardapioAdminPage() {
               </>
             )}
           </div>
+          )}
         </Modal>
 
         {/* Trash Modal - Lixeira */}

@@ -36,6 +36,7 @@ import {
   resolveCardapioImageUrl,
   warmCardapioImageIndex,
 } from "@/app/utils/cardapioImageResolver";
+import { resolvePlaceLogoUrl } from "@/app/utils/publicImageUrl";
 import { useAppContext } from "@/app/context/AppContext";
 import { filterEstablishmentListForUser } from "@/app/utils/establishmentAccessRules";
 
@@ -86,9 +87,7 @@ export default function Home() {
             .map((place: any) => ({
               id: place.id,
               name: place.name || "Sem nome",
-              logo: place.logo
-                ? `${API_URL}/uploads/${place.logo}`
-                : "/images/default-logo.png",
+              logo: resolvePlaceLogoUrl(place.logo, { apiBase: API_URL }),
               address: place.street
                 ? `${place.street}, ${place.number || ""}`.trim()
                 : "Endereço não informado",

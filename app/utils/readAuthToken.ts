@@ -1,4 +1,5 @@
 import { safeGetItem } from "./safeStorage";
+import { readActiveOrganizationId } from "./activeOrganization";
 
 /** Token de auth: cookie primeiro, localStorage como fallback. */
 export function readAuthToken(): string {
@@ -19,5 +20,9 @@ export function readAuthToken(): string {
 
 export function authHeaders(): HeadersInit {
   const token = readAuthToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  if (!token) return {};
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  const organizationId = readActiveOrganizationId();
+  if (organizationId) headers["x-organization-id"] = String(organizationId);
+  return headers;
 }

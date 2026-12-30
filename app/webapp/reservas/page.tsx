@@ -7,6 +7,7 @@ import HeaderLike from "../components/headerLike/headerLike";
 import styles from "./reservas.module.scss";
 import defaultLogo from "@/app/assets/highline/highlinelogo.png";
 import Modal from "../../components/ui/Modal";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 import { useRouter } from 'next/navigation';
 
 const Reservas = () => {
@@ -110,7 +111,7 @@ const Reservas = () => {
         <div className={styles.bannerContainer}>
           {eventData.imagem_do_evento && (
             <Image
-              src={`${BASE_IMAGE_URL}${eventData.imagem_do_evento}`}
+              src={resolvePublicImageUrl(eventData.imagem_do_evento, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined })}
               alt="Banner"
               fill
               className={styles.bannerImage}
@@ -182,7 +183,7 @@ const Reservas = () => {
   <div className="flex flex-col items-center mt-4">
     <div className="w-48 h-48 mb-2 rounded-lg overflow-hidden">
       <Image
-        src={`${BASE_IMAGE_URL}${comboImage}`}
+        src={resolvePublicImageUrl(comboImage, { legacyBase: BASE_IMAGE_URL, apiBase: API_URL || undefined })}
         alt="Imagem do Combo"
         width={192}
         height={192}

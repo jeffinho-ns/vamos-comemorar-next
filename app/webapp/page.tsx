@@ -9,6 +9,7 @@ import { MdSearch, MdFilterList } from "react-icons/md";
 import { FaHeart } from "react-icons/fa";
 import { useRouter } from "next/navigation";
 import Header from "./components/header/header";
+import { resolvePublicImageUrl } from "@/app/utils/publicImageUrl";
 import Footer from "./components/footer/footer";
 import Intro from "./components/intro/intro";
 import Promo from "../assets/indique.png"
@@ -139,7 +140,7 @@ export default function Home() {
         >
           <div className="relative w-full h-[250px]">
             <Image
-              src={`${BASE_IMAGE_URL}${event.imagem_do_evento}`}
+              src={resolvePublicImageUrl(event.imagem_do_evento, { legacyBase: BASE_IMAGE_URL })}
               alt={event.nome_do_evento}
               layout="fill"
               objectFit="cover"

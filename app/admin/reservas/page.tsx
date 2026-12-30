@@ -6,6 +6,7 @@ import Link from "next/link";
 import SafeImage from "../../components/SafeImage";
 import AdminSaasGuard from "@/app/components/AdminSaasGuard";
 import { useSaasAccess } from "@/app/hooks/useSaasAccess";
+import { resolvePlaceLogoUrl } from "@/app/utils/publicImageUrl";
 import {
   MdRefresh,
   MdFilterList,
@@ -31,6 +32,7 @@ import { useAppContext } from "@/app/context/AppContext";
 import { filterEstablishmentListForUser } from "@/app/utils/establishmentAccessRules";
 import { filterEstablishmentsByModule } from "@/app/utils/establishmentModuleAccess";
 import { authHeaders } from "@/app/utils/readAuthToken";
+import { ORGANIZATION_CHANGED_EVENT } from "@/app/utils/activeOrganization";
 import { readSuperAdminFromCookie } from "@/app/utils/superAdminAccess";
 import { useRouter } from "next/navigation";
 
@@ -168,11 +170,7 @@ export default function ReservesPage() {
         const mapped = places.map((p: any) => {
           let logoUrl = null;
           if (p.logo) {
-            if (p.logo.startsWith('http://') || p.logo.startsWith('https://')) {
-              logoUrl = p.logo;
-            } else {
-              logoUrl = `${API_URL}/uploads/${p.logo}`;
-            }
+            logoUrl = resolvePlaceLogoUrl(p.logo, { apiBase: API_URL, placeholder: "" }) || null;
           }
           return {
             id: Number(p.id) || 0,
@@ -576,6 +574,14 @@ export default function ReservesPage() {
 
   useEffect(() => {
     loadAllData();
+  }, [loadAllData]);
+
+  useEffect(() => {
+    const onOrganizationChanged = () => {
+      void loadAllData();
+    };
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
   }, [loadAllData]);
 
   // IMPORTANTE: não carregar faturamento automaticamente.

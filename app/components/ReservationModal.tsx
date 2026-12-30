@@ -33,6 +33,7 @@ import {
   reservationApiBase,
   type ReservationKind,
 } from "@/app/utils/bistroSecondGiro";
+import { authHeaders } from "@/app/utils/readAuthToken";
 
 // Configuração da API
 const API_URL =
@@ -541,7 +542,7 @@ export default function ReservationModal({
               const res = await fetch(
                 `${API_URL}${reservationApiBase(kind)}/${reservation.id}/guest-list`,
                 {
-                  headers: token ? { Authorization: `Bearer ${token}` } : {},
+                  headers: { ...authHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 },
               );
               if (res.ok) {
@@ -653,6 +654,7 @@ export default function ReservationModal({
             try {
               const reservationsRes = await fetch(
                 `${API_URL}/api/restaurant-reservations?reservation_date=${formData.reservation_date}&area_id=${formData.area_id}&status=CONFIRMADA${establishment?.id ? `&establishment_id=${establishment.id}` : ""}`,
+                { headers: authHeaders() },
               );
               if (reservationsRes.ok) {
                 const reservationsData = await reservationsRes.json();
@@ -751,6 +753,7 @@ export default function ReservationModal({
             try {
               const reservationsRes = await fetch(
                 `${API_URL}/api/restaurant-reservations?reservation_date=${formData.reservation_date}&area_id=${formData.area_id}${establishment?.id ? `&establishment_id=${establishment.id}` : ""}`,
+                { headers: authHeaders() },
               );
               if (reservationsRes.ok) {
                 const reservationsData = await reservationsRes.json();
@@ -995,6 +998,7 @@ export default function ReservationModal({
           : null;
         const res = await fetch(
           `${API_URL}/api/restaurant-reservations?reservation_date=${selectedDate}&include_cancelled=false${establishmentId ? `&establishment_id=${establishmentId}` : ""}`,
+          { headers: authHeaders() },
         );
         if (res.ok) {
           const data = await res.json();
@@ -1363,6 +1367,7 @@ export default function ReservationModal({
       try {
         const reservationsRes = await fetch(
           `${API_URL}/api/restaurant-reservations?reservation_date=${formData.reservation_date}&area_id=${area_id}${establishment?.id ? `&establishment_id=${establishment.id}` : ""}`,
+          { headers: authHeaders() },
         );
         if (reservationsRes.ok) {
           const reservationsData = await reservationsRes.json();
@@ -1642,6 +1647,7 @@ export default function ReservationModal({
             // Buscar reservas existentes para a mesma mesa, data e verificar giro
             const checkReservationsResponse = await fetch(
               `${API_URL}/api/restaurant-reservations?reservation_date=${formData.reservation_date}&table_number=${finalTableNumber}&status=CONFIRMADA${establishment?.id ? `&establishment_id=${establishment.id}` : ""}`,
+              { headers: authHeaders() },
             );
 
             if (checkReservationsResponse.ok) {
@@ -1783,6 +1789,7 @@ export default function ReservationModal({
             try {
               const reservationsRes = await fetch(
                 `${API_URL}/api/restaurant-reservations?reservation_date=${formData.reservation_date}&area_id=${formData.area_id}&status=CONFIRMADA${establishment?.id ? `&establishment_id=${establishment.id}` : ""}`,
+                { headers: authHeaders() },
               );
               if (reservationsRes.ok) {
                 const reservationsData = await reservationsRes.json();

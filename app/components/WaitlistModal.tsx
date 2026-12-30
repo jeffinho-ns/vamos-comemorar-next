@@ -18,6 +18,7 @@ import {
   MdCalendarToday
 } from 'react-icons/md';
 import { getHighlineSubareasForSelect } from '@/app/config/highlineReservationAreas';
+import { authHeaders } from '@/app/utils/readAuthToken';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL_LOCAL || 'https://api.agilizaiapp.com.br';
 
@@ -325,7 +326,8 @@ export default function WaitlistModal({
             try {
               // Buscar todas as reservas do dia na área, excluindo apenas canceladas e finalizadas
               const reservationsRes = await fetch(
-                `${API_URL}/api/restaurant-reservations?reservation_date=${formData.preferred_date}&area_id=${formData.preferred_area_id}${establishment?.id ? `&establishment_id=${establishment.id}` : ''}`
+                `${API_URL}/api/restaurant-reservations?reservation_date=${formData.preferred_date}&area_id=${formData.preferred_area_id}${establishment?.id ? `&establishment_id=${establishment.id}` : ''}`,
+                { headers: authHeaders() },
               );
               if (reservationsRes.ok) {
                 const reservationsData = await reservationsRes.json();

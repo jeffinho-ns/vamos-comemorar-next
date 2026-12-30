@@ -4,7 +4,17 @@ import React, { useState, useEffect } from "react";
 import Modal from "../ui/Modal";
 import Image from "next/image";
 import { Place } from "../../admin/commodities/types";
-import { uploadImage as uploadImageToFirebase } from "@/app/services/uploadService";
+import PlaceMediaPicker from "@/app/components/PlaceMediaPicker";
+import { useEntitlements } from "@/app/context/EntitlementsContext";
+import {
+  isEstablishmentMediaEnabled,
+  persistStoragePath,
+  previewUrlFromStoragePath,
+  resolveCanonicalEstablishmentId,
+  uploadEstablishmentAsset,
+  uploadSharedImageViaApi,
+  mediaAuthHeaders,
+} from "@/app/utils/establishmentMedia";
 
 interface PlaceModalProps {
   isOpen: boolean;
@@ -45,6 +55,21 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
   const [previewPhotos, setPreviewPhotos] = useState<string[]>(Array(10).fill(""));
   const [logo, setLogo] = useState<File | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(place?.logo || "");
+  const [catalogLogoPath, setCatalogLogoPath] = useState<string | null>(null);
+  const [catalogPhotoPaths, setCatalogPhotoPaths] = useState<(string | null)[]>(Array(10).fill(null));
+  const [mediaField, setMediaField] = useState<"logo" | number | null>(null);
+  const [submitError, setSubmitError] = useState("");
+  const { entitlements } = useEntitlements();
+  const mediaEnabled = isEstablishmentMediaEnabled();
+  const placeId = Number(place?.id);
+  const previewPlaceImage = (value: string | null | undefined): string => {
+    const trimmed = String(value || "").trim();
+    if (!trimmed) return "";
+    if (trimmed.startsWith("blob:") || trimmed.startsWith("data:") || trimmed.startsWith("http")) return trimmed;
+    if (trimmed.startsWith("media/establishments/") || trimmed.includes("/")) return previewUrlFromStoragePath(persistStoragePath(trimmed) || trimmed);
+    if (trimmed.includes("/public/images/")) return previewUrlFromStoragePath(persistStoragePath(trimmed));
+    return trimmed;
+  };
 
   useEffect(() => {
     setSlug(name.toLowerCase().replace(/\s+/g, "-").replace(/[^\w-]+/g, ""));
@@ -73,19 +98,66 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
 
   const handleSubmit = async () => {
     try {
-      const uploadedLogoUrl =
-        logo ? await uploadImageToFirebase(logo, "places/logo") : null;
+      setSubmitError("");
+      const hasNewMedia = Boolean(logo) || photos.some(Boolean) || Boolean(catalogLogoPath) || catalogPhotoPaths.some(Boolean);
+      let catalogEstablishmentId: number | null = null;
+      if (mediaEnabled && hasNewMedia && Number.isSafeInteger(placeId) && placeId > 0) {
+        catalogEstablishmentId = await resolveCanonicalEstablishmentId({
+          kind: "place",
+          id: placeId,
+          module: "cardapio",
+          organizationId: entitlements.organizationId,
+        });
+      }
+
+      const uploadedLogoUrl = logo
+        ? mediaEnabled && catalogEstablishmentId
+          ? persistStoragePath((await uploadEstablishmentAsset({
+              establishmentId: catalogEstablishmentId,
+              module: "cardapio",
+              blob: logo,
+              filename: logo.name,
+              organizationId: entitlements.organizationId,
+            })).storage_path)
+          : (await uploadSharedImageViaApi({
+              file: logo,
+              filename: logo.name,
+              folder: "places/logo",
+              organizationId: entitlements.organizationId,
+              apiOrigin: API_URL || undefined,
+              type: "place_logo",
+            })).persistValue
+        : catalogLogoPath;
 
       const existingLogoUrl =
-        logoUrl && !logoUrl.startsWith("blob:") ? logoUrl : null;
+        logoUrl && !logoUrl.startsWith("blob:") ? persistStoragePath(logoUrl) : null;
 
-      const finalLogoUrl = uploadedLogoUrl || existingLogoUrl || null;
+      const finalLogoUrl = persistStoragePath(uploadedLogoUrl || existingLogoUrl) || null;
 
       const uploadedPhotoUrls: string[] = [];
-      for (const photo of photos) {
-        if (!photo) continue;
-        const url = await uploadImageToFirebase(photo, "places/photos");
-        uploadedPhotoUrls.push(url);
+      for (let i = 0; i < photos.length; i++) {
+        const photo = photos[i];
+        if (photo) {
+          const url = mediaEnabled && catalogEstablishmentId
+            ? persistStoragePath((await uploadEstablishmentAsset({
+                establishmentId: catalogEstablishmentId,
+                module: "cardapio",
+                blob: photo,
+                filename: photo.name,
+                organizationId: entitlements.organizationId,
+              })).storage_path)
+            : (await uploadSharedImageViaApi({
+                file: photo,
+                filename: photo.name,
+                folder: "places/photos",
+                organizationId: entitlements.organizationId,
+                apiOrigin: API_URL || undefined,
+                type: "place_photo",
+              })).persistValue;
+          uploadedPhotoUrls.push(url);
+          continue;
+        }
+        if (catalogPhotoPaths[i]) uploadedPhotoUrls.push(persistStoragePath(catalogPhotoPaths[i]));
       }
 
       const payload: Record<string, any> = {
@@ -116,6 +188,7 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
         method: place ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
+          ...mediaAuthHeaders(entitlements.organizationId),
         },
         body: JSON.stringify(payload),
       });
@@ -129,6 +202,7 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
       }
     } catch (error) {
       console.error("Error submitting place:", error);
+      setSubmitError(error instanceof Error ? error.message : "Erro ao salvar o local.");
     }
 };
 
@@ -143,13 +217,18 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
   const renderStepOne = () => (
     <div>
       <div className="flex flex-col items-center mb-6">
-        {logoUrl && (
-          <Image src={logoUrl} alt="Pré-visualização da Logo" className="w-24 h-24 object-cover rounded-full mb-4 shadow-lg" width={64} height={64} />
+        {previewPlaceImage(logoUrl) && (
+          <Image src={previewPlaceImage(logoUrl)} alt="Pré-visualização da Logo" className="w-24 h-24 object-cover rounded-full mb-4 shadow-lg" width={64} height={64} />
         )}
         <label className="cursor-pointer bg-blue-600 text-white px-4 py-2 rounded-md transition duration-300 hover:bg-blue-700">
           Selecione uma Logo
           <input type="file" className="hidden" accept="image/*" onChange={handleLogoChange} />
         </label>
+        {mediaEnabled && (
+          <button type="button" className="mt-2 text-sm text-blue-700 underline" onClick={() => setMediaField("logo")}>
+            Escolher logo no acervo
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <input type="text" placeholder="Nome" value={name} onChange={(e) => setName(e.target.value)} className="w-full p-2 rounded-md border-gray-300 shadow-sm focus:outline-none focus:ring focus:ring-blue-500" required />
@@ -187,13 +266,18 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {photos.map((_, index) => (
           <div key={index} className="flex flex-col items-center">
-            {previewPhotos[index] && (
-              <Image src={previewPhotos[index]} alt="Pré-visualização" className="w-24 h-24 object-cover mb-2 rounded-md shadow-md"  width={64} height={64} />
+            {previewPlaceImage(previewPhotos[index]) && (
+              <Image src={previewPlaceImage(previewPhotos[index])} alt="Pré-visualização" className="w-24 h-24 object-cover mb-2 rounded-md shadow-md"  width={64} height={64} />
             )}
             <label className="cursor-pointer bg-blue-600 text-white px-4 py-2 rounded-md transition duration-300 hover:bg-blue-700">
               Foto {index + 1}
               <input type="file" className="hidden" accept="image/*" onChange={(e) => handlePhotoChange(index, e)} />
             </label>
+            {mediaEnabled && (
+              <button type="button" className="mt-1 text-xs text-blue-700 underline" onClick={() => setMediaField(index)}>
+                Acervo
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -203,6 +287,38 @@ export default function PlaceModal({ isOpen, onRequestClose, addPlace, place }: 
   return (
     <Modal isOpen={isOpen} onRequestClose={onRequestClose} contentLabel="Add Place" ariaHideApp={false}>
       <h2 className="text-2xl font-bold mb-4">{place ? "Editar" : "Adicionar"} Local</h2>
+      {submitError && <p role="alert" className="mb-3 text-sm text-red-700">{submitError}</p>}
+      {mediaEnabled && mediaField !== null && (
+        <div className="mb-4 rounded-lg border p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="font-semibold">Acervo do estabelecimento</p>
+            <button type="button" onClick={() => setMediaField(null)}>Fechar</button>
+          </div>
+          <PlaceMediaPicker
+            placeId={placeId}
+            onSelect={(storagePath, previewUrl) => {
+              const persisted = persistStoragePath(storagePath);
+              const preview = previewUrl || previewUrlFromStoragePath(persisted);
+              if (mediaField === "logo") {
+                setLogo(null);
+                setCatalogLogoPath(persisted);
+                setLogoUrl(preview);
+              } else {
+                const nextPhotos = [...photos];
+                nextPhotos[mediaField] = null;
+                setPhotos(nextPhotos);
+                const nextCatalog = [...catalogPhotoPaths];
+                nextCatalog[mediaField] = persisted;
+                setCatalogPhotoPaths(nextCatalog);
+                const nextPreviews = [...previewPhotos];
+                nextPreviews[mediaField] = preview;
+                setPreviewPhotos(nextPreviews);
+              }
+              setMediaField(null);
+            }}
+          />
+        </div>
+      )}
       {step === 1 && renderStepOne()}
       {step === 2 && renderStepTwo()}
       {step === 3 && renderStepThree()}

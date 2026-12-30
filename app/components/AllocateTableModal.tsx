@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEstablishmentRules } from '@/app/hooks/useEstablishmentRules';
 import { MdClose, MdLocationOn, MdTableBar, MdCheck } from 'react-icons/md';
+import { authHeaders } from '@/app/utils/readAuthToken';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL_LOCAL || 'https://api.agilizaiapp.com.br';
 
@@ -156,7 +157,8 @@ export default function AllocateTableModal({
           if (entry.preferred_time && (isSeuJustino || isPracinha)) {
             try {
               const reservationsRes = await fetch(
-                `${API_URL}/api/restaurant-reservations?reservation_date=${entry.preferred_date}&area_id=${selectedAreaId}${establishment?.id ? `&establishment_id=${establishment.id}` : ''}`
+                `${API_URL}/api/restaurant-reservations?reservation_date=${entry.preferred_date}&area_id=${selectedAreaId}${establishment?.id ? `&establishment_id=${establishment.id}` : ''}`,
+                { headers: authHeaders() },
               );
               if (reservationsRes.ok) {
                 const reservationsData = await reservationsRes.json();
