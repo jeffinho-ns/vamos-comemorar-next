@@ -34,6 +34,18 @@ const MESSAGES: Record<string, string> = {
   mercado_pago_recusou: 'O Mercado Pago recusou a abertura do pagamento. Tente novamente em instantes.',
   timeout_fornecedor: 'O Mercado Pago demorou para responder. Tente novamente em instantes.',
   pagamento_sem_link: 'O pagamento foi registrado, mas o Mercado Pago não devolveu o link. Tente novamente.',
+  pagamento_nao_confirmado: 'O pagamento ainda não foi confirmado pelo servidor. Acompanhe no portal comercial.',
+  pagamento_nao_aplicado: 'O gateway simulado não registrou este resultado. Confira o portal e tente de novo.',
+  pricing_unavailable: 'A tabela comercial vigente está indisponível no momento.',
+  invalid_pricing_selection: 'Confira os nomes das casas e as dependências dos módulos.',
+  assinatura_ausente: 'Ainda não há assinatura comercial nesta conta.',
+  alteracao_ausente: 'Não há alteração pendente para cancelar.',
+  checkout_nao_encontrado: 'Não encontramos este checkout. Confira o portal comercial.',
+  jornada_nova_desligada: 'A contratação por estabelecimento ainda não está ligada neste ambiente.',
+  jornada_nova_exige_estabelecimentos: 'Informe os estabelecimentos e o pacote ou os módulos de cada casa.',
+  estabelecimentos_invalidos: 'Confira o nome de cada casa. Não pode haver nomes repetidos.',
+  selecao_ambigua: 'Cada casa precisa de um pacote ou de módulos avulsos, nunca os dois juntos.',
+  modulos_invalidos: 'Escolha pelo menos um módulo avulso nesta casa.',
 };
 
 const UNAVAILABLE = 'Este serviço está indisponível no momento. Tente novamente em instantes.';

@@ -1,5 +1,5 @@
 /**
- * Jornada comercial local. Usa o Chrome já instalado.
+ * Jornada comercial local versionada. Usa o Chrome já instalado.
  * Exige o Next em 127.0.0.1:3020 e a API comercial em 127.0.0.1:3016.
  * Não envia e-mail, não cobra e não usa conta real.
  */
@@ -25,7 +25,8 @@ async function shot(name) {
 
 try {
   await page.goto(`${base}/comercial`, { waitUntil: 'networkidle' });
-  await page.getByRole('heading', { name: /monte o sistema/i }).waitFor();
+  await page.getByRole('link', { name: 'Ver mais planos' }).waitFor();
+  await page.getByText('Sob consulta').first().waitFor();
   await shot('01-landing-desktop.png');
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -33,6 +34,11 @@ try {
   await page.setViewportSize({ width: 768, height: 1024 });
   await shot('03-landing-tablet.png');
   await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.goto(`${base}/comercial/planos`, { waitUntil: 'networkidle' });
+  await page.getByRole('heading', { name: 'Mais planos' }).waitFor();
+  await page.getByText('R$ 150,00').first().waitFor({ timeout: 20000 });
+  await shot('03b-planos.png');
 
   await page.goto(`${base}/comercial/modulos`, { waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: 'Cardápio digital', exact: true }).waitFor();
@@ -42,26 +48,30 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await shot('04c-marketplace-mobile.png');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole('link', { name: 'Ver detalhes' }).first().click();
+  await page.getByRole('link', { name: 'Ver telas e detalhes' }).first().click();
   await page.waitForURL(/\/comercial\/modulos\//);
   await shot('05-detalhe-modulo.png');
 
-  await page.goto(`${base}/comercial/contratar`, { waitUntil: 'networkidle' });
-  await page.getByRole('heading', { name: 'Escolha os módulos' }).waitFor();
-  await page.getByRole('checkbox', { name: /Cardápio digital/ }).check();
-  await page.getByRole('checkbox', { name: /Reservas de mesas/ }).check();
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  await page.getByText('Mensalidade cotada pelo servidor:').waitFor();
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.getByRole('heading', { name: 'Crie sua conta' }).waitFor();
-  await page.getByText('Mensalidade cotada pelo servidor:').waitFor();
+  await page.goto(`${base}/comercial/contratar?pacote=essencial`, { waitUntil: 'networkidle' });
+  await page.getByRole('heading', { name: 'Monte sua assinatura' }).waitFor();
+  await page.getByRole('button', { name: 'Calcular mensalidade' }).waitFor();
+  await page.waitForFunction(() => {
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('Calcular mensalidade'));
+    return Boolean(button && !button.disabled);
+  });
+  await page.getByLabel('Nome do estabelecimento').fill('Casa E2E');
+  await page.getByRole('button', { name: 'Calcular mensalidade' }).click();
+  await page.getByText('R$ 150,00').first().waitFor();
+  await page.getByText('Implantação: gratuita.').waitFor();
   await shot('06-construtor.png');
+  await page.getByRole('button', { name: 'Confirmar proposta' }).click();
+  await page.getByRole('heading', { name: 'Crie sua conta' }).waitFor();
 
   await page.getByLabel('Nome completo').fill('Eva E2E');
   await page.getByLabel('E-mail').fill(email);
-  await page.getByLabel('Telefone').fill('11944443333');
+  await page.getByLabel('Telefone com DDD').fill('11944443333');
   await page.getByLabel('Senha', { exact: true }).fill(password);
-  await page.getByLabel('Confirmação').fill(password);
+  await page.getByLabel('Confirme a senha').fill(password);
   await page.getByRole('checkbox', { name: /Aceito os termos/ }).check();
   await shot('07-cadastro.png');
   await page.getByRole('button', { name: 'Criar conta' }).click();
@@ -81,21 +91,26 @@ try {
   await page.getByRole('button', { name: 'Salvar empresa' }).click();
 
   await page.getByRole('heading', { name: 'Revisão' }).waitFor();
-  await page.getByText('R$ 600,00', { exact: true }).waitFor();
+  await page.getByText('R$ 150,00').first().waitFor();
   await shot('10-revisao.png');
   await page.getByRole('button', { name: 'Confirmar cotação' }).click();
-  await page.getByText('Aguardando checkout').waitFor();
-  await page.getByRole('button', { name: 'Ir para o checkout de teste' }).click();
+  await page.getByText('Cotação confirmada:').waitFor();
+  await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
   await page.getByRole('heading', { name: 'Checkout de teste' }).waitFor();
   await shot('11-checkout-simulado.png');
-  await page.getByRole('button', { name: 'Pagar com gateway simulado' }).click();
-  await page.getByText('Pagamento simulado aprovado').waitFor();
+  await page.getByRole('button', { name: 'Abrir checkout simulado' }).click();
+  await page.getByText('Pagamento pendente. O acesso operacional só é liberado depois da confirmação no servidor.').waitFor();
+  await page.getByRole('button', { name: 'Simular recusado' }).click();
+  await page.getByText('Pagamento recusado. Nenhum módulo foi liberado.').waitFor();
+  await shot('11b-pagamento-recusado.png');
+  await page.getByRole('button', { name: 'Simular aprovado' }).click();
+  await page.getByText('Pagamento aprovado pelo servidor.').waitFor();
 
   await page.goto(`${base}/comercial/portal`, { waitUntil: 'networkidle' });
   await page.getByText(email).waitFor();
-  await page.getByText('Aguardando provisionamento').waitFor();
+  await page.getByText('Casa provisionada').waitFor();
+  await page.getByText('Acesso ao painel operacional: sim.').waitFor();
   await page.getByText('Fatura comercial. Não é documento fiscal.').waitFor();
-  await page.getByText('Acesso ao painel operacional: não.').waitFor();
   await shot('12-portal-financeiro.png');
   await page.setViewportSize({ width: 768, height: 1024 });
   await shot('11b-portal-tablet.png');

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { CatalogItem, formatCents } from '../lib/api';
 import { MODULE_SCREENSHOTS, Screenshot, STORIES } from '../lib/moduleContent';
+import { FRANCHISE_COPY, pricingPreviewEnabled } from '../lib/pricing';
 
 export function ModuleExperience({ item, demo }: { item: CatalogItem; demo: boolean }) {
   const [activeShot, setActiveShot] = useState<Screenshot | null>(null);
@@ -36,9 +37,10 @@ export function ModuleExperience({ item, demo }: { item: CatalogItem; demo: bool
             {demo ? <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">Ambiente de demonstração</span> : null}
           </div>
           <p className="mt-2 text-sm text-slate-500">{item.limitations}</p>
+          {pricingPreviewEnabled() ? <p className="mt-2 text-xs text-slate-500">{FRANCHISE_COPY}</p> : null}
           <div className="mt-6 flex flex-wrap gap-3">
             {selectable ? (
-              <Link href="/comercial/contratar" className="inline-flex rounded-full bg-orange-600 px-6 py-3 font-semibold text-white shadow-lg shadow-orange-200 hover:bg-orange-700">
+              <Link href={pricingPreviewEnabled() ? `/comercial/contratar?modo=avulso&modulo=${item.key}` : '/comercial/contratar'} className="inline-flex rounded-full bg-orange-600 px-6 py-3 font-semibold text-white shadow-lg shadow-orange-200 hover:bg-orange-700">
                 Contratar este módulo agora
               </Link>
             ) : (
@@ -132,9 +134,9 @@ export function ModuleExperience({ item, demo }: { item: CatalogItem; demo: bool
         <div className="rounded-3xl border border-slate-200 bg-white p-6"><h2 className="text-2xl font-semibold">O que você precisa para começar</h2><ul className="mt-4 space-y-3">{story.setup.map((x) => <li key={x} className="flex gap-3 text-slate-700"><span className="mt-0.5 text-orange-600">•</span><span>{x}</span></li>)}</ul></div>
       </section>
 
-      <section className="mt-14 rounded-3xl border border-amber-200 bg-amber-50 p-6 md:p-8"><h2 className="text-xl font-semibold">Importante saber</h2><p className="mt-3 max-w-4xl leading-relaxed text-slate-700">{story.limitation}</p>{item.dependencies.length ? <div className="mt-4"><p className="text-sm font-semibold">Módulos relacionados</p><div className="mt-2 flex flex-wrap gap-2">{item.dependencies.map((edge) => <span key={edge.dependsOnKey} className="rounded-full bg-white px-3 py-1 text-sm text-slate-700">{edge.dependsOnKey} · {edge.kind === 'required' ? 'obrigatório' : edge.kind === 'optional' ? 'opcional' : edge.kind}</span>)}</div></div> : null}</section>
+      <section className="mt-14 rounded-3xl border border-amber-200 bg-amber-50 p-6 md:p-8"><h2 className="text-xl font-semibold">Importante saber</h2><p className="mt-3 max-w-4xl leading-relaxed text-slate-700">{pricingPreviewEnabled() && item.selectable ? (item.limitations || 'Mensalidade por estabelecimento. Implantação gratuita.') : story.limitation}</p>{item.dependencies.length ? <div className="mt-4"><p className="text-sm font-semibold">Módulos relacionados</p><div className="mt-2 flex flex-wrap gap-2">{item.dependencies.map((edge) => <span key={edge.dependsOnKey} className="rounded-full bg-white px-3 py-1 text-sm text-slate-700">{edge.dependsOnKey} · {edge.kind === 'required' ? 'obrigatório' : edge.kind === 'optional' ? 'opcional' : edge.kind}</span>)}</div></div> : null}</section>
 
-      <section className="relative mt-16 overflow-hidden rounded-[2rem] bg-slate-950 p-8 text-white shadow-2xl shadow-slate-900/15 md:p-12"><div className="max-w-3xl"><p className="text-sm font-semibold uppercase tracking-widest text-orange-300">Agilizaiapp</p><h2 className="mt-3 text-3xl font-semibold">Pronto para ativar {item.name} na sua casa?</h2><p className="mt-3 leading-relaxed text-slate-300">Converse com nossa equipe para confirmar disponibilidade, escopo, configuração e próximos passos para sua operação.</p><Link href="/comercial/contratar" className="mt-6 inline-flex rounded-full bg-orange-500 px-6 py-3 font-bold text-white shadow-lg shadow-orange-950/25 transition hover:-translate-y-0.5 hover:bg-orange-400">Falar com a equipe →</Link></div></section>
+      <section className="relative mt-16 overflow-hidden rounded-[2rem] bg-slate-950 p-8 text-white shadow-2xl shadow-slate-900/15 md:p-12"><div className="max-w-3xl"><p className="text-sm font-semibold uppercase tracking-widest text-orange-300">Agilizaiapp</p><h2 className="mt-3 text-3xl font-semibold">Pronto para ativar {item.name} na sua casa?</h2><p className="mt-3 leading-relaxed text-slate-300">{pricingPreviewEnabled() && item.selectable ? 'Contrate este módulo na mensalidade por estabelecimento, com implantação gratuita.' : 'Converse com nossa equipe para confirmar disponibilidade, escopo, configuração e próximos passos para sua operação.'}</p><Link href={pricingPreviewEnabled() && item.selectable ? `/comercial/contratar?modo=avulso&modulo=${encodeURIComponent(item.key)}` : '/comercial/contratar'} className="mt-6 inline-flex rounded-full bg-orange-500 px-6 py-3 font-bold text-white shadow-lg shadow-orange-950/25 transition hover:-translate-y-0.5 hover:bg-orange-400">{pricingPreviewEnabled() && item.selectable ? 'Contratar este módulo →' : 'Falar com a equipe →'}</Link></div></section>
 
       {activeShot ? (
         <div

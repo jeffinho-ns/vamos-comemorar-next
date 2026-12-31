@@ -1,17 +1,27 @@
 'use client';
 
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { CatalogItem, CommercialError, clearCommercialDraft, commercialFetch } from '../lib/api';
+import { CatalogItem, CommercialError, commercialFetch } from '../lib/api';
+import { draftPath, loadOrCreateDraft } from '../lib/draft';
 import { commercialErrorMessage } from '../lib/errors';
+import { House, JourneyQuote, PreviewQuote, asPreviewQuote, flattenModuleKeys, normalizeDraftQuote, persistHouses, previewHouses, pricingPreviewEnabled, readPersistedHouses, saveDraftSelection } from '../lib/pricing';
 import { ModulesStep } from './journey/ModulesStep';
+import { PricingBuilder } from './journey/PricingBuilder';
 import { AccountForm, BusinessForm, VerifyForm } from './journey/AccountSteps';
-import { Gateway, PaymentStep, Quote, Review, ReviewStep } from './journey/PaymentSteps';
+import { Gateway, PaymentOutcome, PaymentStep, Review, ReviewStep } from './journey/PaymentSteps';
 
-const STEPS = ['Módulos', 'Conta', 'E-mail', 'Empresa', 'Revisão', 'Pagamento'];
+const LEGACY_STEPS = ['Módulos', 'Conta', 'E-mail', 'Empresa', 'Revisão', 'Pagamento'];
+const PRICING_STEPS = ['Seleção', 'Conta', 'E-mail', 'Empresa', 'Revisão', 'Pagamento'];
 const MERCADO_PAGO_HOST = /(^|\.)mercadopago\.com(\.[a-z]{2})?$/;
 
 type Config = { demo: boolean; mockGateway?: boolean; mercadoPago?: boolean };
 type SignupPayload = Record<string, unknown>;
+type MeSnapshot = {
+  checkout: { public_id: string; status: string; provider: string } | null;
+  billing: { subscription?: { status: string } | null; payments?: { status?: string }[] };
+  operationalAccess: boolean;
+  draft: { status: string } | null;
+};
 
 function coded(code: string): CommercialError {
   const error = new Error(code) as CommercialError;
@@ -19,7 +29,6 @@ function coded(code: string): CommercialError {
   return error;
 }
 
-/** Só redireciona para um endereço https do Mercado Pago. */
 function mercadoPagoUrl(raw: string | null | undefined): string | null {
   try {
     const url = new URL(String(raw || ''));
@@ -29,43 +38,32 @@ function mercadoPagoUrl(raw: string | null | undefined): string | null {
   }
 }
 
-/** Reaproveita o rascunho da aba; se ele sumiu ou expirou, começa um novo. */
-async function loadOrCreateDraft(): Promise<{ selection: string[]; fresh: boolean }> {
-  const id = sessionStorage.getItem('comercialDraftId');
-  const secret = sessionStorage.getItem('comercialDraftSecret');
-  if (id && secret) {
-    try {
-      const draft = await commercialFetch<{ selection: string[] }>(`/api/commercial/drafts/${id}`);
-      return { selection: Array.isArray(draft.selection) ? draft.selection : [], fresh: false };
-    } catch (error) {
-      const status = (error as CommercialError).status;
-      if (status !== 404 && status !== 410) throw error;
-      clearCommercialDraft();
-    }
-  }
-  const draft = await commercialFetch<{ public_id: string; secret: string }>('/api/commercial/drafts', { method: 'POST' });
-  sessionStorage.setItem('comercialDraftId', draft.public_id);
-  sessionStorage.setItem('comercialDraftSecret', draft.secret);
-  return { selection: [], fresh: true };
+function outcomeFromSnapshot(snapshot: MeSnapshot): PaymentOutcome {
+  const payment = snapshot.billing.payments?.[snapshot.billing.payments.length - 1]?.status;
+  if (payment === 'approved' || snapshot.billing.subscription?.status === 'active') return 'approved';
+  if (payment === 'refused' || payment === 'rejected') return 'refused';
+  if (payment === 'cancelled' || payment === 'canceled' || snapshot.checkout?.status === 'canceled' || snapshot.checkout?.status === 'cancelled') return 'cancelled';
+  if (payment === 'pending' || snapshot.checkout?.status === 'open' || snapshot.checkout?.status === 'returned') return 'pending';
+  if (snapshot.draft?.status === 'awaiting_provisioning') return 'approved';
+  return 'pending';
 }
 
-function draftPath(suffix: string): string {
-  return `/api/commercial/drafts/${sessionStorage.getItem('comercialDraftId')}${suffix}`;
-}
-
-export function Journey() {
+export function Journey({ pricingEnabled }: { pricingEnabled?: boolean }) {
+  const pricing = pricingEnabled ?? pricingPreviewEnabled();
+  const steps = pricing ? PRICING_STEPS : LEGACY_STEPS;
   const [step, setStepState] = useState(0);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quote, setQuote] = useState<JourneyQuote | null>(null);
+  const [packagePreview, setPackagePreview] = useState<PreviewQuote | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [demo, setDemo] = useState(false);
   const [gateway, setGateway] = useState<Gateway>('none');
-  const [paid, setPaid] = useState(false);
+  const [paymentOutcome, setPaymentOutcome] = useState<PaymentOutcome>('idle');
   const [email, setEmail] = useState('');
   const signupPayload = useRef<SignupPayload | null>(null);
 
@@ -73,6 +71,20 @@ export function Journey() {
     sessionStorage.setItem('comercialStep', String(next));
     setStepState(next);
     setError('');
+  }
+
+  async function confirmFromBackend() {
+    const snapshot = await commercialFetch<MeSnapshot>('/api/commercial/me');
+    if (snapshot.checkout?.public_id) {
+      await commercialFetch(`/api/commercial/checkouts/${snapshot.checkout.public_id}/return`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+    }
+    const fresh = await commercialFetch<MeSnapshot>('/api/commercial/me');
+    const outcome = outcomeFromSnapshot(fresh);
+    setPaymentOutcome(outcome);
+    return { snapshot: fresh, outcome };
   }
 
   useEffect(() => {
@@ -97,10 +109,21 @@ export function Journey() {
         if (cancelled) return;
         const saved = Number(sessionStorage.getItem('comercialStep') || '0');
         setStepState(!draft.fresh && saved >= 0 && saved <= 5 ? saved : 0);
-        if (!draft.selection.length) return;
-        setSelected(draft.selection);
-        const priced = await commercialFetch<Quote>(draftPath('/preview'), { method: 'POST', body: JSON.stringify({}) });
-        if (!cancelled) setQuote(priced);
+        const houses = draft.houses?.length ? draft.houses : readPersistedHouses();
+        if (pricing && houses?.length) {
+          persistHouses(houses);
+          const packaged = await previewHouses(houses).catch(() => null);
+          if (!cancelled && packaged) setPackagePreview(packaged);
+        }
+        if (!draft.selection.length && !(pricing && houses?.length)) return;
+        if (draft.selection.length) setSelected(draft.selection);
+        const priced = await commercialFetch<unknown>(draftPath('/preview'), { method: 'POST', body: JSON.stringify({}) }).catch(() => null);
+        const quote = normalizeDraftQuote(priced);
+        const versioned = asPreviewQuote(priced);
+        if (!cancelled) {
+          if (quote) setQuote(quote);
+          if (versioned) setPackagePreview(versioned);
+        }
       } catch (err) {
         if (!cancelled) setError(commercialErrorMessage(err, 'Não foi possível iniciar a contratação agora. Recarregue a página em instantes.'));
       }
@@ -126,7 +149,23 @@ export function Journey() {
 
   const saveModules = () => run('Não foi possível calcular o valor. Tente novamente.', async () => {
     await commercialFetch(draftPath('/selection'), { method: 'PUT', body: JSON.stringify({ keys: selected }) });
-    setQuote(await commercialFetch<Quote>(draftPath('/preview'), { method: 'POST', body: JSON.stringify({}) }));
+    setQuote(normalizeDraftQuote(await commercialFetch<unknown>(draftPath('/preview'), { method: 'POST', body: JSON.stringify({}) })));
+    setReview(null);
+    setStep(1);
+  });
+
+  const confirmHouses = (input: { houses: House[]; keys: string[]; preview: PreviewQuote }) => run('Não foi possível salvar a proposta. Tente novamente.', async () => {
+    const draftId = sessionStorage.getItem('comercialDraftId');
+    if (!draftId) throw coded('rascunho_nao_encontrado');
+    persistHouses(input.houses);
+    const keys = input.keys.length ? input.keys : flattenModuleKeys(input.houses, []);
+    await saveDraftSelection(draftId, input.houses, keys);
+    setSelected(keys);
+    setPackagePreview(input.preview);
+    const priced = await commercialFetch<unknown>(draftPath('/preview'), { method: 'POST', body: JSON.stringify({}) }).catch(() => null);
+    setQuote(normalizeDraftQuote(priced));
+    const versioned = asPreviewQuote(priced);
+    if (versioned) setPackagePreview(versioned);
     setReview(null);
     setStep(1);
   });
@@ -213,21 +252,42 @@ export function Journey() {
     window.location.assign(url);
   });
 
-  const paySimulated = () => run('Checkout recusado.', async () => {
+  const openMockCheckout = () => run('Checkout recusado.', async () => {
     await commercialFetch(draftPath('/checkout'), { method: 'POST', body: JSON.stringify({}) });
-    const confirmed = await commercialFetch<{ applied?: boolean; paymentStatus?: string }>('/api/commercial/billing/mock/confirm', {
+    const confirmed = await confirmFromBackend();
+    setMessage(confirmed.outcome === 'approved'
+      ? 'O servidor confirmou o pagamento. A liberação dos módulos continua dependendo do provisionamento.'
+      : 'Checkout de teste aberto. O acesso só é liberado depois da confirmação no servidor.');
+  });
+
+  const simulateOutcome = (outcome: 'approved' | 'pending' | 'refused') => run('Não foi possível registrar o resultado simulado.', async () => {
+    const applied = await commercialFetch<{ applied?: boolean; paymentStatus?: string }>('/api/commercial/billing/mock/confirm', {
       method: 'POST',
-      body: JSON.stringify({ outcome: 'approved' }),
+      body: JSON.stringify({ outcome }),
     });
-    if (!confirmed.applied || confirmed.paymentStatus !== 'approved') throw coded('pagamento_nao_confirmado');
-    setPaid(true);
-    setMessage('Pagamento simulado aprovado. A contratação aguarda provisionamento.');
+    if (!applied.applied) throw coded('pagamento_nao_aplicado');
+    const confirmed = await confirmFromBackend();
+    if (outcome === 'approved' && confirmed.outcome !== 'approved') throw coded('pagamento_nao_confirmado');
+    setMessage(
+      confirmed.outcome === 'approved'
+        ? 'Pagamento simulado aprovado e confirmado pelo servidor. A contratação aguarda provisionamento.'
+        : confirmed.outcome === 'refused'
+          ? 'Pagamento simulado recusado. Nenhum módulo foi liberado.'
+          : 'Pagamento simulado pendente. Nenhum módulo foi liberado.',
+    );
+  });
+
+  const consultPayment = () => run('Não foi possível consultar o pagamento.', async () => {
+    const confirmed = await confirmFromBackend();
+    setMessage(confirmed.outcome === 'approved'
+      ? 'Pagamento confirmado pelo servidor. A liberação do painel aparece no portal quando o provisionamento terminar.'
+      : 'O servidor ainda não confirmou um pagamento aprovado. Voltar do checkout não libera acesso.');
   });
 
   return (
-    <section className="mx-auto max-w-3xl px-5 py-16">
+    <section className={`mx-auto px-5 py-16 ${pricing && step === 0 ? 'max-w-[1140px]' : 'max-w-3xl'}`}>
       <ol className="flex flex-wrap gap-2" aria-label="Progresso">
-        {STEPS.map((label, index) => (
+        {steps.map((label, index) => (
           <li key={label}>
             <button type="button" aria-current={index === step ? 'step' : undefined} className={`rounded-full px-3 py-1 text-sm ${index === step ? 'bg-orange-600 text-white' : index < step ? 'bg-white text-slate-700' : 'bg-white text-slate-400'}`} onClick={() => index < step && setStep(index)}>
               {index + 1}. {label}
@@ -238,12 +298,25 @@ export function Journey() {
       {error ? <p className="mt-6 rounded-2xl bg-red-50 px-4 py-3 text-red-800" role="alert">{error}</p> : null}
       {message ? <p className="mt-6 rounded-2xl bg-orange-50 px-4 py-3 text-orange-900" role="status">{message}</p> : null}
 
-      {step === 0 ? <ModulesStep items={items} selected={selected} ready={ready} loading={loading} onToggle={toggle} onContinue={saveModules} /> : null}
+      {step === 0 && pricing ? <PricingBuilder embedded busy={loading} onConfirm={confirmHouses} /> : null}
+      {step === 0 && !pricing ? <ModulesStep items={items} selected={selected} ready={ready} loading={loading} onToggle={toggle} onContinue={saveModules} /> : null}
       {step === 1 ? <AccountForm loading={loading} onSubmit={signup} /> : null}
       {step === 2 ? <VerifyForm loading={loading} onSubmit={verify} email={email} demo={demo} canResend={Boolean(signupPayload.current)} onResend={resendCode} onShowSimulated={loadSimulatedCode} /> : null}
       {step === 3 ? <BusinessForm loading={loading} onSubmit={saveBusiness} /> : null}
-      {step === 4 ? <ReviewStep quote={quote} review={review} loading={loading} onConfirm={finishReview} onGoToPayment={() => setStep(5)} /> : null}
-      {step === 5 ? <PaymentStep gateway={gateway} quote={quote} loading={loading} paid={paid} onPayMercadoPago={payMercadoPago} onPaySimulated={paySimulated} /> : null}
+      {step === 4 ? <ReviewStep quote={quote} packagePreview={packagePreview} review={review} loading={loading} onConfirm={finishReview} onGoToPayment={() => setStep(5)} /> : null}
+      {step === 5 ? (
+        <PaymentStep
+          gateway={gateway}
+          quote={quote}
+          packagePreview={packagePreview}
+          loading={loading}
+          outcome={paymentOutcome}
+          onPayMercadoPago={payMercadoPago}
+          onOpenMockCheckout={openMockCheckout}
+          onSimulateOutcome={simulateOutcome}
+          onConsultPayment={consultPayment}
+        />
+      ) : null}
     </section>
   );
 }
