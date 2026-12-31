@@ -382,6 +382,23 @@ test("menu da galeria segue o conjunto de quem acessa o cardápio", () => {
   ]);
 });
 
+test("sidebar admin inclui Galeria antes de agrupar o menu", () => {
+  const layout = readFileSync(new URL("../app/admin/layout.tsx", import.meta.url), "utf8");
+  const galleryAt = layout.lastIndexOf("withGalleryNavLink(");
+  const groupAt = layout.lastIndexOf("groupNavLinks(navLinks)");
+  assert.ok(galleryAt >= 0, "layout precisa injetar o link da galeria");
+  assert.ok(groupAt >= 0, "layout precisa agrupar os links da sidebar");
+  assert.ok(
+    galleryAt < groupAt,
+    "Galeria precisa entrar em navLinks antes de groupNavLinks, senão a sidebar ignora o atalho",
+  );
+});
+
+test("guarda da galeria espera as permissões do usuário antes de redirecionar", () => {
+  const guard = readFileSync(new URL("../app/hooks/useRequireSaasModule.ts", import.meta.url), "utf8");
+  assert.match(guard, /entitlementsLoading \|\| isLoading/);
+});
+
 test("pickers admin usam authHeaders cookie-first e não só localStorage", () => {
   const picker = readFileSync(new URL("../app/components/EstablishmentMediaPicker.tsx", import.meta.url), "utf8");
   const eventPicker = readFileSync(new URL("../app/components/EventMediaPicker.tsx", import.meta.url), "utf8");

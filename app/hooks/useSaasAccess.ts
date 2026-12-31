@@ -47,6 +47,7 @@ export function useSaasAccess() {
 
   return {
     ...legacy,
+    isLoading: legacy.isLoading,
     entitlementsLoading,
     allowAll,
     canModule,
