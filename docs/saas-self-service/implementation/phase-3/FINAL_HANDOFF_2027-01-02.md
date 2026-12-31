@@ -21,10 +21,11 @@ Nenhuma alteração de produção foi feita. `master` e `main` não foram modifi
 
 - Branch: `feat/commercial-modules-and-pricing`
 - PR: [#22](https://github.com/jeffinho-ns/vamos-comemorar-next/pull/22) — aberto e em draft
-- SHA da entrega de código, local e remoto: `f4bed44e3ce36f3bf7a3e2998235bbb7dcb4e310`
-- Checks Vercel nesse SHA: `Vercel – vamos-comemorar-next` e `Vercel – vamos-comemorar-next-teste` com estado `success`
+- SHA da entrega de código: `f4bed44e3ce36f3bf7a3e2998235bbb7dcb4e310`
+- Checks Vercel nesse SHA de código: `Vercel – vamos-comemorar-next` e `Vercel – vamos-comemorar-next-teste` com estado `success`
+- SHA do commit que adicionou este relatório: `0257f3e25853f5ee90cea01f4eef490c8f2cc156`
 - Working tree preservado: capturas em `docs/saas-self-service/implementation/phase-3/evidencias/`, geradas pelo E2E local e não commitadas
-- Este relatório é o único arquivo novo da missão no frontend. O SHA final da branch, depois do commit deste arquivo, deve ser conferido com `git rev-parse HEAD` e no PR #22
+- O HEAD final da branch, depois do commit que registra estes SHAs, deve ser conferido no PR #22. Os checks Vercel do SHA final também devem ser conferidos nesse PR
 
 Os dois repositórios estavam alinhados com `origin/feat/commercial-modules-and-pricing` antes deste relatório. `git pull --ff-only` não trouxe commits novos.
 
