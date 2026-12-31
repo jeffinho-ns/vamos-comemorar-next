@@ -139,7 +139,6 @@ function ScopedGalleryPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
   const [useLegacy, setUseLegacy] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -182,14 +181,17 @@ function ScopedGalleryPage() {
       {error && <p role="alert">{error}</p>}
       {!loading && !error && houses.length === 0 && <p>Nenhum estabelecimento autorizado.</p>}
       {houses.length > 0 && <label className="block">Estabelecimento
-        <select className="block border rounded p-2" value={selected ?? ''} onChange={e => { setSelected(Number(e.target.value) || null); setCopied(false); }}>
+        <select className="block border rounded p-2" value={selected ?? ''} onChange={e => { setSelected(Number(e.target.value) || null); }}>
           <option value="">Selecione</option>
           {houses.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
         </select>
       </label>}
-      {selected !== null && isEstablishmentMediaEnabledFor(selected) && <EstablishmentMediaPicker establishmentId={selected} canUpload={canEditCardapio}
-        onSelect={(_asset, url) => { setCopied(false); navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setError('Não foi possível copiar o link.')); }} />}
-      {copied && <p role="status">Link da imagem copiado.</p>}
+      {selected !== null && isEstablishmentMediaEnabledFor(selected) && <EstablishmentMediaPicker
+        establishmentId={selected}
+        canUpload={canEditCardapio}
+        mode="manage"
+        onSelect={() => undefined}
+      />}
     </div>
   </AdminSaasGuard>;
 }

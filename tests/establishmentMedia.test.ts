@@ -729,6 +729,31 @@ test("proxies de reservas e waitlist encaminham autenticação", () => {
   assert.match(forward, /x-organization-id/);
 });
 
+test("galeria por casa abre modal da imagem com copiar, editar, recortar, filtros e excluir", () => {
+  const galeria = readFileSync(new URL("../app/admin/galeria/page.tsx", import.meta.url), "utf8");
+  const picker = readFileSync(new URL("../app/components/EstablishmentMediaPicker.tsx", import.meta.url), "utf8");
+  const modal = readFileSync(new URL("../app/components/EstablishmentMediaAssetModal.tsx", import.meta.url), "utf8");
+  const media = readFileSync(new URL("../app/utils/establishmentMediaAssets.ts", import.meta.url), "utf8");
+  const crop = readFileSync(new URL("../app/components/ImageCropModal.tsx", import.meta.url), "utf8");
+  assert.match(galeria, /mode=["']manage["']/);
+  assert.match(picker, /mode === ["']manage["']/);
+  assert.match(picker, /EstablishmentMediaAssetModal/);
+  assert.match(modal, /Copiar caminho/);
+  assert.match(modal, /Editar/);
+  assert.match(modal, /Recortar/);
+  assert.match(modal, /Filtros/);
+  assert.match(modal, /Excluir/);
+  assert.match(modal, /Confirmar exclusão/);
+  assert.match(modal, /storage_path/);
+  assert.match(modal, /deleteEstablishmentAsset/);
+  assert.match(modal, /initialShowFilters/);
+  assert.match(media, /export async function deleteEstablishmentAsset/);
+  assert.match(media, /method: ["']DELETE["']/);
+  assert.match(crop, /initialShowFilters/);
+  assert.match(crop, /crossOrigin = ["']anonymous["']/);
+  assert.doesNotMatch(crop, /setTimeout\(\(\) => \{\s*handleSave\(\);/);
+});
+
 test("páginas públicas do cardápio aquecem a mesma base local e não enviam token", () => {
   const slug = readFileSync(new URL("../app/cardapio/[slug]/page.tsx", import.meta.url), "utf8");
   const listing = readFileSync(new URL("../app/cardapio/page.tsx", import.meta.url), "utf8");

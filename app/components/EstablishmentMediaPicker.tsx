@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import ImageCropModal from './ImageCropModal';
+import EstablishmentMediaAssetModal from './EstablishmentMediaAssetModal';
 import { useEntitlements } from '@/app/context/EntitlementsContext';
 import {
   ESTABLISHMENT_MEDIA_MAX_BYTES,
@@ -23,6 +24,7 @@ type Props = {
   canUpload?: boolean;
   module?: MediaModule;
   selectUploaded?: boolean;
+  mode?: 'select' | 'manage';
 };
 
 // Remount on house changes to prevent stale selections or uploads.
@@ -37,6 +39,7 @@ function ScopedPicker({
   canUpload = false,
   module = 'cardapio',
   selectUploaded = false,
+  mode = 'select',
 }: Props) {
   const { entitlements } = useEntitlements();
   const organizationId = entitlements.organizationId;
@@ -49,6 +52,7 @@ function ScopedPicker({
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [crop, setCrop] = useState<{ url: string; name: string } | null>(null);
+  const [managed, setManaged] = useState<MediaAsset | null>(null);
   const alive = useRef(false);
   const uploadLock = useRef(false);
   const uploadAbort = useRef<AbortController | null>(null);
@@ -152,7 +156,7 @@ function ScopedPicker({
     {loading ? <p role="status">Carregando imagens...</p> : !error && assets.length === 0 ? <p>Nenhuma imagem encontrada.</p> : null}
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
       {assets.map(asset => <button type="button" key={asset.id} className="border rounded overflow-hidden text-left"
-        onClick={() => onSelect(asset, imageUrl(asset))}>
+        onClick={() => mode === 'manage' ? setManaged(asset) : onSelect(asset, imageUrl(asset))}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={imageUrl(asset)} alt={asset.original_filename || 'Imagem da galeria'} loading="lazy" className="w-full aspect-square object-cover" />
         <span className="block truncate p-2 text-sm">{asset.original_filename || 'Imagem'}</span>
@@ -166,5 +170,14 @@ function ScopedPicker({
     {crop && <ImageCropModal isOpen imageSrc={crop.url} defaultFullImage
       onClose={() => { if (!uploading) setCrop(null); }}
       onCropComplete={blob => send(blob, crop.name)} />}
+    {managed && mode === 'manage' && <EstablishmentMediaAssetModal
+      asset={managed}
+      establishmentId={establishmentId}
+      canEdit={canUpload}
+      module={module}
+      organizationId={organizationId}
+      onClose={() => setManaged(null)}
+      onChanged={() => setRevision(v => v + 1)}
+    />}
   </div>;
 }

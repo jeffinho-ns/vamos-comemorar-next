@@ -23,6 +23,8 @@ interface ImageCropModalProps {
   aspectRatio?: number; // Se não fornecido, será quadrado (1:1)
   /** Abre já em "imagem inteira" (capa). O quadrado continua disponível no modal. */
   defaultFullImage?: boolean;
+  /** Abre o painel de filtros e ajustes. */
+  initialShowFilters?: boolean;
   minZoom?: number;
   maxZoom?: number;
 }
@@ -83,6 +85,7 @@ export default function ImageCropModal({
   onCropComplete,
   aspectRatio = 1, // Quadrado por padrão
   defaultFullImage = false,
+  initialShowFilters = false,
   minZoom = 1,
   maxZoom = 3,
 }: ImageCropModalProps) {
@@ -93,7 +96,7 @@ export default function ImageCropModal({
     null,
   );
   const [isProcessing, setIsProcessing] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(initialShowFilters);
   const [filter, setFilter] = useState<string>("none");
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
@@ -175,6 +178,7 @@ export default function ImageCropModal({
       setContrast(100);
       setSaturation(100);
       setFilter("none");
+      setShowFilters(initialShowFilters);
 
       // Verificar se a imagem carrega corretamente
       const img = new Image();
@@ -225,7 +229,7 @@ export default function ImageCropModal({
       setImageSize(null);
       setUseFullImage(false);
     }
-  }, [isOpen, processedImageSrc, aspectRatio]);
+  }, [isOpen, processedImageSrc, aspectRatio, initialShowFilters]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -335,6 +339,9 @@ export default function ImageCropModal({
   const createImage = (url: string): Promise<HTMLImageElement> =>
     new Promise((resolve, reject) => {
       const image = new Image();
+      if (!url.startsWith("blob:") && !url.startsWith("data:")) {
+        image.crossOrigin = "anonymous";
+      }
       image.addEventListener("load", () => resolve(image));
       image.addEventListener("error", (error) => reject(error));
       image.src = url;
@@ -390,11 +397,15 @@ export default function ImageCropModal({
             const grayValue = 0.299 * r + 0.587 * g + 0.114 * b;
             r = g = b = grayValue;
             break;
-          case "sepia":
-            r = Math.min(255, r * 0.393 + g * 0.769 + b * 0.189);
-            g = Math.min(255, r * 0.349 + g * 0.686 + b * 0.168);
-            b = Math.min(255, r * 0.272 + g * 0.534 + b * 0.131);
+          case "sepia": {
+            const origR = r;
+            const origG = g;
+            const origB = b;
+            r = Math.min(255, origR * 0.393 + origG * 0.769 + origB * 0.189);
+            g = Math.min(255, origR * 0.349 + origG * 0.686 + origB * 0.168);
+            b = Math.min(255, origR * 0.272 + origG * 0.534 + origB * 0.131);
             break;
+          }
           case "vintage":
             r = Math.min(255, r * 1.1);
             g = Math.min(255, g * 0.95);
@@ -686,45 +697,19 @@ export default function ImageCropModal({
       return;
     }
 
-    if (!croppedAreaPixels) {
-      console.warn(
-        "⚠️ croppedAreaPixels não está definido, tentando calcular...",
-      );
+    const cropArea = croppedAreaPixels || (
+      imageSize && imageSize.width > 0 && imageSize.height > 0
+        ? computeCropArea(imageSize.width, imageSize.height, aspectRatio, useFullImage)
+        : null
+    );
 
-      // Tentar calcular novamente se não estiver definido
-      if (imageSrc) {
-        const img = new Image();
-        img.onload = () => {
-          const imgWidth = img.naturalWidth || img.width;
-          const imgHeight = img.naturalHeight || img.height;
-
-          const calculatedCrop = computeCropArea(
-            imgWidth,
-            imgHeight,
-            aspectRatio,
-            useFullImage,
-          );
-
-          console.log(
-            "📐 Área de crop calculada no handleSave:",
-            calculatedCrop,
-          );
-          setCroppedAreaPixels(calculatedCrop);
-
-          // Tentar salvar novamente após definir croppedAreaPixels
-          setTimeout(() => {
-            handleSave();
-          }, 100);
-        };
-        img.src = imageSrc;
-        return;
-      }
-
+    if (!cropArea) {
       alert(
         "Por favor, ajuste a imagem antes de salvar. Aguarde a imagem carregar completamente.",
       );
       return;
     }
+    if (!croppedAreaPixels) setCroppedAreaPixels(cropArea);
 
     if (!imageSrc) {
       console.error("❌ imageSrc não está definido");
@@ -734,19 +719,19 @@ export default function ImageCropModal({
 
     setIsProcessing(true);
     try {
-      const finalWidth = outputWidth || croppedAreaPixels.width;
-      const finalHeight = outputHeight || croppedAreaPixels.height;
+      const finalWidth = outputWidth || cropArea.width;
+      const finalHeight = outputHeight || cropArea.height;
 
       console.log("🔄 Processando imagem com dimensões:", {
         finalWidth,
         finalHeight,
-        originalCrop: croppedAreaPixels,
+        originalCrop: cropArea,
       });
 
       const source = processedImageSrc || imageSrc;
       const croppedImage = await getCroppedImg(
         source,
-        croppedAreaPixels,
+        cropArea,
         rotation,
         finalWidth,
         finalHeight,
