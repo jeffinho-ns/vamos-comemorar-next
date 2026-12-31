@@ -6,8 +6,10 @@ import { INFORMATIONAL_MODULES } from '../lib/catalogFallback';
 import { ModuleExperience } from './ModuleExperience';
 import { ModulesListing } from './modules/ModulesListing';
 import { PlansSection } from './home/PlansSection';
+import { PricedPlansSection } from './home/PricedPlansSection';
 import { FaqSection } from './home/FaqSection';
 import { FinalCta } from './home/FinalCta';
+import { Offer, applyOfferAvailability, loadOffers, pricingPreviewEnabled } from '../lib/pricing';
 
 export function Marketplace({ initialKey }: { initialKey?: string }) {
   const [items, setItems] = useState<CatalogItem[] | null>(null);
@@ -27,17 +29,16 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
         const config = await commercialFetch<{ demo: boolean }>('/api/commercial/config');
         const path = config.demo ? '/api/commercial/demo/catalog' : '/api/commercial/catalog';
         const payload = await commercialFetch<{ items: CatalogItem[]; demonstration?: boolean }>(path);
+        const offersPayload = pricingPreviewEnabled() ? await loadOffers().catch(() => ({ offers: [] as Offer[] })) : { offers: [] as Offer[] };
         if (!cancelled) {
           setDemo(Boolean(config.demo || payload.demonstration));
           const catalogItems = payload.items || [];
-          if (config.demo || payload.demonstration) {
-            setItems(catalogItems);
-          } else {
-            const publishedByKey = new Map(catalogItems.map((item) => [item.key, item]));
-            setItems(INFORMATIONAL_MODULES.map((item) => publishedByKey.get(item.key) || item).concat(
+          const published = config.demo || payload.demonstration
+            ? catalogItems
+            : INFORMATIONAL_MODULES.map((item) => catalogItems.find((entry) => entry.key === item.key) || item).concat(
               catalogItems.filter((item) => !INFORMATIONAL_MODULES.some((info) => info.key === item.key)),
-            ));
-          }
+            );
+          setItems(pricingPreviewEnabled() ? published.map((item) => applyOfferAvailability(item, offersPayload.offers || [])) : published);
         }
       } catch {
         if (!cancelled) setItems(INFORMATIONAL_MODULES);
@@ -85,7 +86,7 @@ export function Marketplace({ initialKey }: { initialKey?: string }) {
         categories={categories}
         onCategory={setCategory}
       />
-      <PlansSection />
+      {pricingPreviewEnabled() ? <PricedPlansSection /> : <PlansSection />}
       <FaqSection />
       <FinalCta />
     </>

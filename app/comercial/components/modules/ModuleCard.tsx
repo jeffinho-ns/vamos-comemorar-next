@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, Check, Link2 } from 'lucide-react';
 import { CatalogItem, formatCents } from '../../lib/api';
 import { AVAILABILITY, MODULE_THUMBNAILS } from '../../lib/catalogFallback';
+import { pricingPreviewEnabled } from '../../lib/pricing';
 
 export const ModuleCard = forwardRef<HTMLElement, { item: CatalogItem; featured?: boolean }>(function ModuleCard({ item, featured = false }, ref) {
   const thumb = MODULE_THUMBNAILS[item.key];
@@ -45,7 +46,7 @@ export const ModuleCard = forwardRef<HTMLElement, { item: CatalogItem; featured?
 
         <div className="mt-6 grid gap-2">
           {item.selectable ? (
-            <Link href="/comercial/contratar" className="rounded-xl bg-orange-500 px-5 py-3 text-center text-sm font-bold text-white transition hover:bg-orange-600">Contratar agora</Link>
+            <Link href={pricingPreviewEnabled() ? `/comercial/contratar?modo=avulso&modulo=${item.key}` : '/comercial/contratar'} className="rounded-xl bg-orange-500 px-5 py-3 text-center text-sm font-bold text-white transition hover:bg-orange-600">Contratar agora</Link>
           ) : null}
           <Link href={`/comercial/modulos/${item.key}`} className={`rounded-xl px-5 py-3 text-center text-sm font-bold transition ${dark ? (item.selectable ? 'border border-white/30 text-white hover:bg-white/10' : 'bg-orange-500 text-white hover:bg-orange-600') : 'border-2 border-slate-900 text-slate-900 hover:bg-slate-900 hover:text-white'}`}>
             Ver telas e detalhes

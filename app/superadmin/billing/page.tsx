@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatBrlFromCents, superadminFetch } from "@/app/utils/superadminApi";
+import CommercialCatalogPanel from "./CommercialCatalogPanel";
 
 type BillingClient = {
   organizationId: number;
@@ -93,6 +94,8 @@ export default function SuperadminBillingPage() {
           Resumo por cliente no mês — compare mensalidade esperada vs. pagamentos registrados.
         </p>
       </div>
+
+      <CommercialCatalogPanel />
 
       <div className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-800 bg-slate-900/40 p-4">
         <label className="text-sm">

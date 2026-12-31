@@ -1,18 +1,186 @@
 'use client';
-import {useEffect,useState} from 'react';
-import {commercialFetch,formatCents} from '../../lib/api';
-type Offer={offer_key:string;version:number;amount_cents:number;module_keys:string[]};
-type House={reference:string;packageKey:string;modules:string[]};
-const names:Record<string,string>={essencial:'Essencial',gestao:'Gestão',experiencia:'Experiência',completo:'Completo',cardapio:'Cardápio digital',reservas:'Reservas',eventos:'Eventos',checkin:'Check-in',promoters:'Promoters',cortesias:'Cortesias',whatsapp:'WhatsApp',sol:'SOL — IA',campanhas:'Campanhas'};
-const packageKeys=['essencial','gestao','experiencia','completo'];
-export function PricingBuilder(){
- const [offers,setOffers]=useState<Offer[]>([]);
- const [houses,setHouses]=useState<House[]>([{reference:'Casa 1',packageKey:'completo',modules:[]}]);
- const [quote,setQuote]=useState<number|null>(null);
- const [error,setError]=useState('');
- const [busy,setBusy]=useState(false);
- useEffect(()=>{commercialFetch<{offers:Offer[]}>('/api/commercial/pricing/offers').then(r=>setOffers(r.offers)).catch(()=>setError('Simulador indisponível no momento.'));},[]);
- function update(i:number,patch:Partial<House>){setQuote(null);setHouses(old=>old.map((h,j)=>j===i?{...h,...patch}:h));}
- async function calculate(){setBusy(true);setError('');setQuote(null);try{const result=await commercialFetch<{totalCents:number}>('/api/commercial/pricing/preview',{method:'POST',body:JSON.stringify({establishments:houses.map(h=>h.packageKey?{reference:h.reference,packageKey:h.packageKey}:{reference:h.reference,modules:h.modules})})});setQuote(result.totalCents);}catch{setError('Confira os nomes das casas e as dependências dos módulos.');}finally{setBusy(false);}}
- return <section className="mx-auto max-w-5xl space-y-5 px-5 py-12"><h1 className="text-3xl font-semibold">Monte sua assinatura</h1><p>Mensalidade por estabelecimento. Implantação gratuita. Simulação sem cobrança.</p><div className="grid gap-3 md:grid-cols-4">{packageKeys.map(k=>{const o=offers.find(x=>x.offer_key===k);return o?<article key={k} className="rounded-xl border p-4"><h2 className="font-semibold">{names[k]}</h2><p className="text-2xl">{formatCents(o.amount_cents)}/mês</p><p className="text-sm">{o.module_keys.map(m=>names[m]||m).join(', ')}</p></article>:null;})}</div>{houses.map((h,i)=><article key={i} className="space-y-3 rounded-xl border p-4"><label className="block">Estabelecimento<input disabled={busy} className="ml-2 rounded border p-2" value={h.reference} onChange={e=>update(i,{reference:e.target.value})}/></label><label>Pacote<select disabled={busy} className="ml-2 rounded border p-2" value={h.packageKey} onChange={e=>update(i,{packageKey:e.target.value})}><option value="">Avulsos</option>{packageKeys.map(k=><option key={k} value={k}>{names[k]}</option>)}</select></label>{!h.packageKey&&offers.filter(o=>!packageKeys.includes(o.offer_key)).map(o=><label className="block" key={o.offer_key}><input disabled={busy} type="checkbox" checked={h.modules.includes(o.offer_key)} onChange={e=>update(i,{modules:e.target.checked?[...h.modules,o.offer_key]:h.modules.filter(k=>k!==o.offer_key)})}/> {names[o.offer_key]} — {formatCents(o.amount_cents)}</label>)}{houses.length>1&&<button disabled={busy} onClick={()=>{setQuote(null);setHouses(old=>old.filter((_,j)=>j!==i));}}>Remover casa</button>}</article>)}<button disabled={busy||houses.length>=100} onClick={()=>{setQuote(null);setHouses(old=>[...old,{reference:'',packageKey:'completo',modules:[]}]);}}>+ Adicionar estabelecimento</button><button className="block rounded-xl bg-orange-600 px-5 py-3 text-white" disabled={busy||!offers.length} onClick={calculate}>{busy?'Calculando…':'Calcular mensalidade'}</button>{error&&<p role="alert">{error}</p>}{quote!==null&&<p role="status" className="text-2xl font-semibold">Total mensal: {formatCents(quote)}</p>}<p className="text-sm">Franquias e excedentes de WhatsApp, IA e campanhas serão informados antes da contratação. Pagamento ainda indisponível nesta simulação.</p></section>;
+
+import { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { formatCents } from '../../lib/api';
+import { commercialErrorMessage } from '../../lib/errors';
+import {
+  FRANCHISE_COPY,
+  House,
+  Offer,
+  PreviewQuote,
+  flattenModuleKeys,
+  housesAreContractable,
+  isPackageKey,
+  loadOffers,
+  persistHouses,
+  previewHouses,
+  readPersistedHouses,
+} from '../../lib/pricing';
+import { PricingHouseCard } from './PricingHouseCard';
+
+type Props = {
+  embedded?: boolean;
+  busy?: boolean;
+  onConfirm?: (input: { houses: House[]; keys: string[]; preview: PreviewQuote }) => Promise<void> | void;
+};
+
+function initialHouses(): House[] {
+  return [{ reference: 'Casa 1', packageKey: 'completo', modules: [] }];
+}
+
+export function PricingBuilder({ embedded = false, busy = false, onConfirm }: Props) {
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [houses, setHouses] = useState<House[]>(initialHouses);
+  const [preview, setPreview] = useState<PreviewQuote | null>(null);
+  const [error, setError] = useState('');
+  const [calculating, setCalculating] = useState(false);
+
+  useEffect(() => {
+    loadOffers()
+      .then((payload) => setOffers(payload.offers))
+      .catch(() => setError('Simulador indisponível no momento.'));
+
+    const persisted = readPersistedHouses();
+    if (persisted?.length) {
+      setHouses(persisted);
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const pacote = params.get('pacote');
+    const modulo = params.get('modulo');
+    if (params.get('modo') === 'avulso') {
+      setHouses([{ reference: 'Casa 1', packageKey: '', modules: modulo ? [modulo] : [] }]);
+    } else if (pacote && isPackageKey(pacote)) {
+      setHouses([{ reference: 'Casa 1', packageKey: pacote, modules: [] }]);
+    }
+  }, []);
+
+  function update(index: number, patch: Partial<House>) {
+    setPreview(null);
+    setHouses((current) => {
+      const next = current.map((house, position) => (position === index ? { ...house, ...patch } : house));
+      persistHouses(next);
+      return next;
+    });
+  }
+
+  async function calculate(): Promise<PreviewQuote | null> {
+    setCalculating(true);
+    setError('');
+    setPreview(null);
+    try {
+      const result = await previewHouses(houses);
+      setPreview(result);
+      persistHouses(houses);
+      return result;
+    } catch (err) {
+      setError(commercialErrorMessage(err, 'Confira os nomes das casas e as dependências dos módulos.'));
+      return null;
+    } finally {
+      setCalculating(false);
+    }
+  }
+
+  async function confirmProposal() {
+    const result = preview || await calculate();
+    if (!result) return;
+    persistHouses(houses);
+    if (!onConfirm) return;
+    try {
+      await onConfirm({
+        houses,
+        keys: flattenModuleKeys(houses, offers),
+        preview: result,
+      });
+    } catch (err) {
+      setError(commercialErrorMessage(err, 'Não foi possível seguir com esta proposta.'));
+    }
+  }
+
+  const locked = busy || calculating;
+  const contractable = housesAreContractable(houses, offers);
+
+  return (
+    <section className={embedded ? 'mt-8' : 'bg-[#f2f3f6] pb-16 pt-10'}>
+      <div className={embedded ? '' : 'mx-auto max-w-[1140px] px-5 sm:px-8'}>
+        <p className="text-sm font-semibold text-orange-700">Simulação sem cobrança</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-.03em] sm:text-4xl">Monte sua assinatura</h1>
+        <p className="mt-3 max-w-2xl text-slate-600">Escolha um pacote combo ou monte a casa com módulos avulsos. A mensalidade é por estabelecimento e a implantação é gratuita.</p>
+
+        <div className="mt-8 space-y-5">
+          {houses.map((house, index) => (
+            <PricingHouseCard
+              key={`${house.reference}-${index}`}
+              house={house}
+              index={index}
+              housesCount={houses.length}
+              offers={offers}
+              line={preview?.lines[index]}
+              busy={locked}
+              onUpdate={(patch) => update(index, patch)}
+              onRemove={() => {
+                setPreview(null);
+                setHouses((current) => {
+                  const next = current.filter((_, position) => position !== index);
+                  persistHouses(next);
+                  return next;
+                });
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="mt-5">
+          <button
+            type="button"
+            disabled={locked || houses.length >= 100}
+            onClick={() => {
+              setPreview(null);
+              setHouses((current) => {
+                const next = [...current, { reference: '', packageKey: 'completo', modules: [] }];
+                persistHouses(next);
+                return next;
+              });
+            }}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-900 px-5 py-3 text-sm font-semibold"
+          >
+            <Plus className="h-4 w-4" />
+            Adicionar estabelecimento
+          </button>
+        </div>
+
+        <div className="mt-6 rounded-[28px] bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.06)] sm:flex sm:items-center sm:justify-between sm:p-6">
+          <div className="min-w-0 sm:pr-6">
+            <p className="text-sm text-slate-500">Mensalidade consolidada</p>
+            {preview ? <p role="status" className="mt-1 text-3xl font-semibold tracking-[-.03em]">{formatCents(preview.totalCents)}</p> : <p className="mt-1 text-lg font-semibold text-slate-400">Calcule para ver o valor</p>}
+            {preview ? <p className="mt-1 text-sm text-slate-600">Implantação: {preview.setupCents ? formatCents(preview.setupCents) : 'gratuita'}.</p> : null}
+            {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
+            {!contractable ? <p className="mt-2 text-sm text-slate-600">Alguns módulos escolhidos ainda não estão liberados para contratação online. A simulação continua disponível; o cadastro só avança com itens contratáveis.</p> : null}
+            <p className="mt-2 text-xs text-slate-500">{FRANCHISE_COPY}</p>
+          </div>
+          <div className="mt-4 flex shrink-0 flex-col gap-2 sm:mt-0">
+            <button
+              type="button"
+              className="rounded-full border border-slate-900 px-6 py-3 text-sm font-semibold disabled:opacity-50"
+              disabled={locked || !offers.length}
+              onClick={() => { void calculate(); }}
+            >
+              {calculating ? 'Calculando…' : 'Calcular mensalidade'}
+            </button>
+            {onConfirm ? (
+              <button
+                type="button"
+                className="rounded-full bg-orange-600 px-6 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                disabled={locked || !offers.length || !contractable}
+                onClick={() => { void confirmProposal(); }}
+              >
+                {busy ? 'Salvando…' : 'Confirmar proposta'}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

@@ -1,4 +1,3 @@
-import { PricingBuilder } from './components/journey/PricingBuilder';
 import { HomeHero } from './components/home/HomeHero';
 import { ClientStrip, ShortcutCards } from './components/home/ClientStrip';
 import { PlansSection } from './components/home/PlansSection';
@@ -13,7 +12,7 @@ export default function ComercialHome() {
       <HomeHero />
       <ClientStrip />
       <ShortcutCards />
-      {process.env.NEXT_PUBLIC_COMMERCIAL_PRICING_PREVIEW_ENABLED === 'true' ? <div id="planos"><PricingBuilder /></div> : <PlansSection />}
+      <PlansSection />
       <PlatformJourney />
       <ShowcaseSection />
       <FaqSection />

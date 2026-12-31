@@ -111,11 +111,16 @@ export function PlansSection() {
           </motion.div>
         </AnimatePresence>
 
-        <div className="mt-10 text-center">
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
           <button type="button" onClick={() => setCompareOpen((v) => !v)} aria-expanded={compareOpen} className="inline-flex items-center gap-2 rounded-xl border border-slate-900 px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-white">
             <Plus className={`h-4 w-4 transition ${compareOpen ? 'rotate-45' : ''}`} />
             Compare os planos
           </button>
+          {process.env.NEXT_PUBLIC_COMMERCIAL_PRICING_PREVIEW_ENABLED === 'true' ? (
+            <Link href="/comercial/planos" className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800">
+              Ver mais planos
+            </Link>
+          ) : null}
         </div>
         <AnimatePresence initial={false}>
           {compareOpen ? (

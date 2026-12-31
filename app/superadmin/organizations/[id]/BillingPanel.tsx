@@ -259,6 +259,15 @@ export default function BillingPanel({
       </section>
 
       <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+        <h3 className="text-lg font-semibold">Assinatura comercial</h3>
+        <p className="mt-2 text-sm text-slate-400">
+          Casas, pacotes, contratos, franquias e inadimplência da jornada self-service ainda não estão neste detalhe.
+          Quando a API superadmin publicar esses campos, eles aparecem aqui. Histórico de faturas e pagamentos manuais permanece abaixo.
+        </p>
+        <p className="mt-2 text-sm text-slate-500">Estado: indisponível</p>
+      </section>
+
+      <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
         <h3 className="mb-3 text-lg font-semibold">Eventos de billing</h3>
         {billingEvents.length === 0 ? (
           <p className="text-sm text-slate-500">Nenhum evento registrado.</p>

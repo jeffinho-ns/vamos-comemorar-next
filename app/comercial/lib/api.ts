@@ -1,9 +1,11 @@
 export function commercialApiBase(): string {
-  const dedicated =
-    process.env.NEXT_PUBLIC_COMMERCIAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'https://api.agilizaiapp.com.br';
-  return dedicated.replace(/\/$/, '');
+  const dedicated = process.env.NEXT_PUBLIC_COMMERCIAL_API_URL;
+  if (dedicated) return dedicated.replace(/\/$/, '');
+  if (process.env.NEXT_PUBLIC_COMMERCIAL_PRICING_PREVIEW_ENABLED === 'true') {
+    return 'http://127.0.0.1:3016';
+  }
+  const fallback = process.env.NEXT_PUBLIC_API_URL || 'https://api.agilizaiapp.com.br';
+  return fallback.replace(/\/$/, '');
 }
 
 export type CatalogItem = {
@@ -28,7 +30,13 @@ export function formatCents(cents: number): string {
 export type CommercialError = Error & { status?: number; code?: string };
 
 /** Vitrine pública: não leva sessão nem rascunho, para nunca depender de preflight ou de estado da aba. */
-const PUBLIC_PATHS = ['/api/commercial/config', '/api/commercial/catalog', '/api/commercial/demo/catalog'];
+const PUBLIC_PATHS = [
+  '/api/commercial/config',
+  '/api/commercial/catalog',
+  '/api/commercial/demo/catalog',
+  '/api/commercial/pricing/offers',
+  '/api/commercial/pricing/preview',
+];
 
 function isPublicPath(path: string): boolean {
   const clean = path.split('?')[0];
@@ -39,6 +47,7 @@ export function clearCommercialDraft(): void {
   sessionStorage.removeItem('comercialDraftId');
   sessionStorage.removeItem('comercialDraftSecret');
   sessionStorage.removeItem('comercialStep');
+  sessionStorage.removeItem('comercialHouses');
 }
 
 export async function commercialFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
